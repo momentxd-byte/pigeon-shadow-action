@@ -27,3 +27,13 @@ Worker：flock-multiplayer（獨立，未修改 karina-line），免費方案，
 - 線上模擬 PASS（非真人）：/health version 2.5.1、首頁 200；3 模擬客戶端，C 局中加入 welcome role=pigeon，玩家列表 SimC-midgame:pigeon:alive=true。
 - NOT RUN：真人雙裝置、3～4 真人、邀請連結真人開啟、斷線重連、房主交接（下一順序）。
 - karina-line 未修改（modified_on 仍 2026-12-19）；未開通付費。
+
+## V2.6.0 斷線重連原身分恢復（2026-12-24 部署）
+- 機制：welcome 發 43 字元不可猜測 resume token；伺服器只存 SHA-256 雜湊；token 以 WebSocket 第一則訊息傳送（不在 URL/log）；每次 attach 輪換 token，舊 token 不可重放。斷線保留席位 30 秒（connected=false），寬限期內重連恢復同一 id/role/score/alive/位置；錯誤/過期 token 回 resume_failed 並關閉，前端清 token 後以新玩家加入。房主斷線立即交接在線玩家，原房主重連不奪回，任一時刻恰一位房主（全員斷線時保留旗標待恢復）。主動 leave 立即釋放席位。前端 sessionStorage 保存 token、指數退避自動重連、顯示重連中/已恢復；手機虛擬搖桿視覺、8px 死區、pointer capture、按鈕 min-height 48px、防捲動。
+- 部署：僅更新 flock-multiplayer（modified_on 2026-12-23T16:54:53Z），免費方案；karina-line modified_on 仍 2026-12-19T04:16:17Z，未修改。/health 回 {"ok":true,"version":"2.6.0","resumeGraceSeconds":30}，首頁 HTTP 200。
+- 回復方式：V2.5.1 備份在 workspace/flock-v25/backups/v2.5.1-20261224/（worker.js SHA256 51f8845ac55d2d82eddf1700a3055177db0bce3115ec158567df1680917b5e77）；重新部署該 worker.js（相同 DO binding ROOMS/Room）即回復。
+- 本機重連 harness（寬限期縮短 1.5 秒）：16/16 PASS（模擬）— 鴿/貓恢復、收集分數與位置保留、不重複佔位、重連後移動、舊 token 重放拒絕、錯誤 token 拒絕、房主交接不雙頭、寬限期外席位釋放+token 拒絕+新加入降級、重連後貓抓鴿。證據 tests/reconnect-test-local-2026-12-24.log。
+- 線上重連測試：13/13 PASS（模擬）+ 1 NOT RUN（線上 30 秒過期未實測，本機 harness 已驗）。證據 tests/reconnect-test-online-2026-12-24.log。註：部署後首跑曾有第一個連線吃到傳播中舊版（welcome 無 token）導致 FAIL，重跑全 PASS。
+- 線上原 21 項回歸：21/21 PASS（模擬）。證據 tests/auto-cross-test-2026-12-24.log。測試腳本修正：主動 leave 語意、在線人數判定、移動同步等待開局狀態、避貓半徑（原測試 flaky，非產品缺陷）。
+- NOT RUN：真人雙裝置、3～4 真人、邀請連結真人開啟、瀏覽器渲染/手機觸控真機、90 秒 timeout 判定、線上 30 秒寬限期過期、3D 畫面（本輪未做，避免大改正式版；下一步隔離原型）。
+- 作者測試 ≠ 獨立驗收；待 Dot/ChatGPT 依 Issue #4 獨立審查。Antigravity 額度到 2026-12-29 13:18，未重試。

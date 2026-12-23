@@ -1,0 +1,31 @@
+PASS  welcome 含不可猜測 token  — token lengths=43,43,43（不印出 token）
+PASS  開局身分  — roles=pigeon,cat,pigeon
+PASS  鴿子重連前先收集  — score=1 pos=(236,145)
+PASS  斷線保留席位(不移除)  — players=3 ghost.connected=false
+PASS  鴿子重連恢復原身分  — sameId=true role=pigeon score=1 alive=true pos=(249,131)
+PASS  重連不重複佔位  — players=3
+PASS  重連後仍可移動  — y 131->245
+PASS  舊 token 輪換後不可重放  — resumeFailed=true
+PASS  錯誤 token 拒絕  — resumeFailed=true players=3
+PASS  貓重連恢復原身分  — sameId=true role=cat
+PASS  房主斷線立即交接  — H2.host=true hosts=1
+PASS  原房主重連不奪回/不雙房主  — resumed=true H1.host=false H2.host=true
+NOT RUN  寬限期外 token 不可恢復  — 線上寬限期 30 秒，本輪以本機 1.5 秒寬限期 harness 驗證；線上過期未實測
+PASS  重連後貓可抓鴿/勝負判定  — pig.alive=false phase=playing winner=null
+
+=== SUMMARY 重連測試（模擬，線上，非真人實測） ===
+PASS  welcome 含不可猜測 token
+PASS  開局身分
+PASS  鴿子重連前先收集
+PASS  斷線保留席位(不移除)
+PASS  鴿子重連恢復原身分
+PASS  重連不重複佔位
+PASS  重連後仍可移動
+PASS  舊 token 輪換後不可重放
+PASS  錯誤 token 拒絕
+PASS  貓重連恢復原身分
+PASS  房主斷線立即交接
+PASS  原房主重連不奪回/不雙房主
+NOT RUN  寬限期外 token 不可恢復
+PASS  重連後貓可抓鴿/勝負判定
+PASS 13/13（NOT RUN 1）
