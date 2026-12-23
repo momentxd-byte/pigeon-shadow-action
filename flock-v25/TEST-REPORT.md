@@ -37,3 +37,18 @@ Worker：flock-multiplayer（獨立，未修改 karina-line），免費方案，
 - 線上原 21 項回歸：21/21 PASS（模擬）。證據 tests/auto-cross-test-2026-12-24.log。測試腳本修正：主動 leave 語意、在線人數判定、移動同步等待開局狀態、避貓半徑（原測試 flaky，非產品缺陷）。
 - NOT RUN：真人雙裝置、3～4 真人、邀請連結真人開啟、瀏覽器渲染/手機觸控真機、90 秒 timeout 判定、線上 30 秒寬限期過期、3D 畫面（本輪未做，避免大改正式版；下一步隔離原型）。
 - 作者測試 ≠ 獨立驗收；待 Dot/ChatGPT 依 Issue #4 獨立審查。Antigravity 額度到 2026-12-29 13:18，未重試。
+
+## V2.6.1 DOT-03/DOT-04/滿席修正（2026-12-24 部署）
+- 審查基準：V2.6.0 commit cd6a3748eace0ca1d5e725e3612d41281b5e5126，Issue #1 獨立審查結論暫不正式驗收、不可合併 main；本輪只修必修三項，3D/手機觸控維持隔離。
+- DOT-03：前端每次連線捕捉自己的 socket、captured room 與 connection generation；切房立即 connGen++、取消舊 reconnect timer、關閉舊 socket 且不延遲 connect。舊 socket 延遲抵達的 open/message/close 一律忽略，不得覆寫新房 token（tokenKeyFor(capturedRoom)）、myId、host/start 按鈕或狀態文字；重連 timer 觸發前再驗 generation。
+- DOT-04：伺服器所有訊息入口（含 resume 第一則）共用 parseMsg：JSON 解析失敗、null、array、string/number/boolean、缺 type、type 非字串一律拒絕/忽略；未知 type 不動作。異常輸入不得 crash 房間或連線處理；前端收到非 object 訊息亦忽略。
+- 容量：非 resume 加入在建立/accept WebSocketPair 前先查 players.size>=4，滿席立即回 HTTP 403 {error:"room_full"}，不再握手 timeout；resume 保留席位不受影響。新增 GET /room-status?room= 回 players/connected/capacity/full/phase；前端無 token 時先查 full，滿房顯示「已滿（4/4 人）…已停止自動重連」且不建立 socket、不排重連；若競態下仍被拒，close 前未 welcome 時再查 status，full 就停止退避。
+- 部署：僅更新 flock-multiplayer（modified_on 2026-12-23T18:56:28Z），免費方案；karina-line modified_on 仍 2026-12-19T04:16:17Z，未修改。/health 回 {"ok":true,"version":"2.6.1","resumeGraceSeconds":30}，首頁 HTTP 200（9487B）。部署傳播期 health 曾短暫回 2.6.0，之後穩定 2.6.1。
+- 回復方式：V2.6.0 備份在 workspace/flock-v25/backups/v2.6.0-20261224/（worker.js SHA256 d95c60c341e4537d7105603a4e5a1419e5940ddc0708c2cbbc45f9d479cc32cc）；重新部署該 worker.js（相同 DO binding ROOMS/Room）即回復。
+- 本機 V2.6.1 專項 harness：14/14 PASS（模擬）+ 4 NOT RUN — DOT-03 舊房延遲 close/message/timer 全忽略、滿房 UI 不建 socket 不重連、DOT-04 一般+resume 路徑 10 種異常輸入全拒絕不崩房、滿席 403 rejectMs=2、room-status full、滿席保留席位仍可 resume、非零分數(score=1)+被抓(alive=false)恢復、貓身分恢復、timeout 判定（本機縮短剩餘時間，非真 90 秒）、實際下一局開始。證據 tests/v261-test-local-2026-12-24.log。註：首跑前置收集時鴿子先被閒置貓抓（測試走位問題，score=0 FAIL 保留紀錄），改為先把貓引到遠角再收集後全 PASS。
+- 本機重連回歸：16/16 PASS。證據 tests/reconnect-test-local-2026-12-24-v261.log。
+- 線上 V2.6.1 專項：10/10 PASS（模擬）+ 1 NOT RUN — health/homepage 2.6.1、4 人加入、滿席拒絕 rejectMs=726（<3 秒，非 5 秒握手 timeout）、DOT-04 線上異常輸入不崩房、room-status full。證據 tests/v261-test-online-2026-12-24.log。註：首跑曾因部署傳播期第一個連線未 welcome 導致誤判（第 5 人實際補上第 4 席），測試補加入重試後全 PASS；本機 proxy 環境下 room-status fetch 夾雜在 WS 加入之間曾出現快速拒絕，改測試順序避開，真人瀏覽器流程 NOT RUN。
+- 線上重連回歸：13/13 PASS（模擬）+ 1 NOT RUN（線上 30 秒過期未實測）。證據 tests/reconnect-test-online-2026-12-24-v261.log。註：首跑收集鴿被閒置貓抓導致 3 FAIL（測試走位/延遲問題），同步引貓走位後重跑全 PASS。
+- 線上原 21 項回歸：21/21 PASS（模擬）。證據 tests/auto-cross-test-2026-12-24-v261.log。
+- NOT RUN：真人雙裝置、3–4 真人、邀請連結真人開啟、獨立瀏覽器 context、瀏覽器渲染/手機觸控真機、真 90 秒 timeout（僅縮短 harness 驗判定）、線上 30 秒寬限期過期、3D 畫面。
+- 作者測試 ≠ 獨立驗收；待 Dot/ChatGPT 依 Issue #4 獨立複審，未驗收不合併 main。Antigravity 額度到 2026-12-29 13:18，未重試。

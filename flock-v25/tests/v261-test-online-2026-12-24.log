@@ -1,0 +1,25 @@
+PASS  DOT-03 舊房延遲close不影響新房  — reconnectTimers=0 startDisabled=false
+PASS  DOT-03 舊房延遲message不覆寫token/身分  — newRoomToken=tokenB(未覆寫) myId=B
+PASS  DOT-03 切房後舊重連timer不觸發  — timersBefore=1 sockets=3
+PASS  滿房UI顯示提示且不重連  — sockets=0 timers=0 status=房間 FULL1 已滿（4/4 人），請等有人離開後再按「加入房間」，已停止自動重連。
+PASS  health V2.6.1  — {"ok":true,"version":"2.6.1","service":"flock-multiplayer","resumeGraceSeconds":30}
+PASS  homepage V2.6.1  — HTTP 200 9487B
+PASS  線上4人加入  — welcomes=true,true,true,true
+PASS  線上滿席快速拒絕  — welcome=false rejectMs=726 closeCode=1006
+PASS  線上DOT-04異常輸入不崩房  — phase=playing chatAfter=還活著
+PASS  線上room-status full  — {"ok":true,"players":4,"connected":4,"capacity":4,"full":true,"phase":"playing"}
+NOT RUN  線上真90秒timeout/真人真機  — 線上模擬不代替真人與真 90 秒等待
+
+=== SUMMARY V2.6.1 專項測試（模擬，線上，非真人實測） ===
+PASS  DOT-03 舊房延遲close不影響新房
+PASS  DOT-03 舊房延遲message不覆寫token/身分
+PASS  DOT-03 切房後舊重連timer不觸發
+PASS  滿房UI顯示提示且不重連
+PASS  health V2.6.1
+PASS  homepage V2.6.1
+PASS  線上4人加入
+PASS  線上滿席快速拒絕
+PASS  線上DOT-04異常輸入不崩房
+PASS  線上room-status full
+NOT RUN  線上真90秒timeout/真人真機
+PASS 10/10（NOT RUN 1）

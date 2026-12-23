@@ -1,0 +1,45 @@
+PASS  health  — {"ok":true,"version":"2.6.1","service":"flock-multiplayer","resumeGraceSeconds":30}
+PASS  homepage  — HTTP 200, 9487B
+PASS  4人加入同一房  — room=TMLL4K players=4
+PASS  房主判定  — host flags=true,false,false,false
+PASS  第5人被拒(上限4)  — 5th welcome=null closed=true
+PASS  非房主start無效  — phase=lobby
+PASS  身分分配 1貓3鴿  — roles=cat,pigeon,pigeon,pigeon
+PASS  麵包屑10份/90秒  — breads=10 time=90
+PASS  移動同步(他人視角)  — y 270->137
+PASS  異常輸入不崩房  — phase=playing pos=(416,137)
+PASS  聊天截斷120字  — chat len=120
+PASS  主動離開後玩家移除  — players=3
+PASS  離開後新身分加入  — old=e1ee35ff new=f7ac9723
+PASS  局中加入role非null  — role=pigeon welcome.role=pigeon
+PASS  鴿子收集10份勝負判定  — phase=ended winner=pigeons breadsLeft=0 scores=0,5,3,2
+PASS  房主restart回大廳  — phase=lobby
+PASS  房主交接  — B2 host=true
+PASS  2人局身分  — roles=,cat,pigeon
+PASS  貓抓鴿子勝負判定  — phase=ended winner=cat
+PASS  邀請連結頁面  — HTTP 200
+PASS  缺room參數拒絕  — HTTP 400
+
+=== SUMMARY (模擬測試，非真人實測) ===
+PASS  health
+PASS  homepage
+PASS  4人加入同一房
+PASS  房主判定
+PASS  第5人被拒(上限4)
+PASS  非房主start無效
+PASS  身分分配 1貓3鴿
+PASS  麵包屑10份/90秒
+PASS  移動同步(他人視角)
+PASS  異常輸入不崩房
+PASS  聊天截斷120字
+PASS  主動離開後玩家移除
+PASS  離開後新身分加入
+PASS  局中加入role非null
+PASS  鴿子收集10份勝負判定
+PASS  房主restart回大廳
+PASS  房主交接
+PASS  2人局身分
+PASS  貓抓鴿子勝負判定
+PASS  邀請連結頁面
+PASS  缺room參數拒絕
+PASS 21/21

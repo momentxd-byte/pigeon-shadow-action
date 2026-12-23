@@ -1,8 +1,13 @@
-// 鴿影行動 Flock V2.6.0 — Cloudflare Worker + Durable Objects multiplayer (2-4 players)
+// 鴿影行動 Flock V2.6.1 — Cloudflare Worker + Durable Objects multiplayer (2-4 players)
 // Server-authoritative: random identity (1 cat hunter, rest pigeons), breadcrumbs, win/lose.
-// V2.6.0: disconnect/resume with unguessable token (only SHA-256 hash stored server-side),
+// V2.6.1: disconnect/resume with unguessable token (only SHA-256 hash stored server-side),
 // 30s grace period restoring same id/role/score/alive/position; host never duplicated.
-const W=960,H=540,TIME=90,GOAL=10,VERSION='2.6.0';
+// V2.6.1: DOT-03 stale-socket guard on room switch, DOT-04 message-shape validation,
+// fast explicit room-full rejection + /room-status so the UI stops retrying a full room.
+const W=960,H=540,TIME=90,GOAL=10,VERSION='2.6.1';
+// DOT-04: every inbound message must parse to a non-null, non-array object with a string type.
+function parseMsg(data){let m;try{m=JSON.parse(data)}catch(e){return null}
+  if(!m||typeof m!=='object'||Array.isArray(m)||typeof m.type!=='string')return null;return m;}
 const COLORS=['#38bdf8','#f472b6','#a3e635','#fbbf24'];
 function rnd(a,b){return a+Math.random()*(b-a)}
 function newToken(){const b=new Uint8Array(32);crypto.getRandomValues(b);
@@ -101,7 +106,7 @@ export class Room{
       resumed:!!resumed,resumeToken:token,resumeGraceSeconds:Math.round(this.graceMs/1000)}));
     server.addEventListener('message',ev=>{
       if(p.ws!==server)return; // superseded socket cannot act
-      let m;try{m=JSON.parse(ev.data)}catch(e){return}
+      const m=parseMsg(ev.data);if(!m)return; // DOT-04: null/array/scalar/missing-type ignored
       if(m.type==='name'&&typeof m.name==='string'&&m.name.trim())p.name=m.name.slice(0,12);
       if(m.type==='input'){p.dx=Math.max(-1,Math.min(1,+m.dx||0));p.dy=Math.max(-1,Math.min(1,+m.dy||0));}
       if(m.type==='start'&&p.host)this.start();
@@ -132,11 +137,20 @@ export class Room{
     this.broadcast();
   }
   async fetch(req){
-    if(req.headers.get('Upgrade')!=='websocket')return new Response('expected websocket',{status:426});
-    this.cleanupExpired();
     const url=new URL(req.url);
+    this.cleanupExpired();
+    if(url.pathname==='/room-status'){ // lets the UI show 滿房 and stop retrying instead of guessing
+      return Response.json({ok:true,players:this.players.size,
+        connected:[...this.players.values()].filter(p=>p.connected).length,
+        capacity:4,full:this.players.size>=4,phase:this.phase});}
+    if(req.headers.get('Upgrade')!=='websocket')return new Response('expected websocket',{status:426});
+    const isResume=url.searchParams.get('resume')==='1';
+    // Capacity check BEFORE creating/accepting the pair: a full room rejects immediately
+    // with HTTP 403 instead of stalling the handshake. Resume keeps its reserved seat.
+    if(!isResume&&this.players.size>=4)
+      return Response.json({ok:false,error:'room_full',capacity:4},{status:403});
     const pair=new WebSocketPair();const [client,server]=Object.values(pair);server.accept();
-    if(url.searchParams.get('resume')==='1'){
+    if(isResume){
       // Token arrives in first message, never in URL/logs.
       // Return 101 first; the client can only send the token after handshake.
       let settled=false;
@@ -146,8 +160,8 @@ export class Room{
       const to=setTimeout(fail,5000);
       server.addEventListener('message',async ev=>{
         if(settled)return;
-        let m;try{m=JSON.parse(ev.data)}catch(e){clearTimeout(to);fail();return}
-        if(m.type!=='resume'||typeof m.token!=='string'||m.token.length<20||m.token.length>200){
+        const m=parseMsg(ev.data); // DOT-04: same guard on the resume path
+        if(!m||m.type!=='resume'||typeof m.token!=='string'||m.token.length<20||m.token.length>200){
           clearTimeout(to);fail();return;}
         const h=await hashToken(m.token);
         const p=[...this.players.values()].find(q=>safeEq(q.tokenHash,h));
@@ -159,7 +173,6 @@ export class Room{
       },{once:true});
       return new Response(null,{status:101,webSocket:client});
     }
-    if(this.players.size>=4)return new Response('room full (max 4)',{status:403});
     const id=crypto.randomUUID().slice(0,8);
     const midGame=this.phase==='playing';
     const sp=midGame?this.spawnPoint():{x:rnd(100,W-100),y:rnd(100,H-100)};
@@ -177,7 +190,7 @@ export default{
   async fetch(req,env){
     const url=new URL(req.url);
     if(url.pathname==='/health')return Response.json({ok:true,version:VERSION,service:'flock-multiplayer',resumeGraceSeconds:30});
-    if(url.pathname==='/ws'){
+    if(url.pathname==='/ws'||url.pathname==='/room-status'){
       const room=(url.searchParams.get('room')||'').toUpperCase().replace(/[^A-Z0-9]/g,'').slice(0,12);
       if(!room)return new Response('missing room',{status:400});
       const stub=env.ROOMS.get(env.ROOMS.idFromName(room));
@@ -188,14 +201,14 @@ export default{
 };
 const HTML=`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>鴿影行動 Flock V2.6.0 多人連線版</title>
+<title>鴿影行動 Flock V2.6.1 多人連線版</title>
 <style>html,body{overscroll-behavior:none}body{margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;text-align:center}
 header{padding:10px}h1{margin:4px;font-size:22px}button,input{font-size:16px;padding:12px 16px;min-height:48px;border-radius:10px;border:0;margin:4px;box-sizing:border-box}
 button{background:#0284c7;color:#fff;touch-action:manipulation}button:disabled{background:#475569}input{width:130px;text-transform:uppercase}
 canvas{width:min(100vw,960px);aspect-ratio:16/9;background:#14532d;border-radius:12px;touch-action:none;-webkit-user-select:none;user-select:none}
 #status{padding:6px;min-height:24px}#players{font-size:15px;padding:4px}.small{font-size:13px;color:#94a3b8;padding:8px}
 #chat{max-width:640px;margin:auto;text-align:left;font-size:14px;max-height:110px;overflow:auto;padding:6px}</style></head><body>
-<header><h1>🕊️ 鴿影行動 Flock V2.6.0 多人連線版</h1>
+<header><h1>🕊️ 鴿影行動 Flock V2.6.1 多人連線版</h1>
 <div>2～4 人即時對戰：隨機 1 人當貓，其餘當鴿子收集 10 份麵包屑，90 秒決勝負</div></header>
 <div><input id="name" maxlength="12" placeholder="你的名字">
 <input id="room" maxlength="12" placeholder="房間代碼">
@@ -210,38 +223,62 @@ canvas{width:min(100vw,960px);aspect-ratio:16/9;background:#14532d;border-radius
 <script>
 const $=id=>document.getElementById(id),cv=$('cv'),ctx=cv.getContext('2d');
 let ws=null,myId=null,host=false,state=null,room='',keys={},touch=null;
-let intentionalClose=false,resumeFailed=false,reconnectTimer=null,reconnectAttempts=0;
+// DOT-03: every connection captures its own socket, room and generation.
+// A delayed open/message/close from a previous room's socket is ignored, so it
+// can never overwrite the new room's token, identity or start-button state.
+let reconnectTimer=null,reconnectAttempts=0,connGen=0;
 function code(){const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=c[Math.floor(Math.random()*c.length)];return s}
-function tokenKey(){return 'flock-resume-'+room}
-function connect(r){room=r.toUpperCase();$('room').value=room;
- intentionalClose=false;resumeFailed=false;
+function tokenKeyFor(r){return 'flock-resume-'+r}
+async function roomIsFull(r){try{const res=await fetch('/room-status?room='+encodeURIComponent(r));
+  const j=await res.json();return !!(j&&j.full);}catch(e){return false;}}
+function showFull(r){$('start').disabled=true;
+  $('status').textContent='房間 '+r+' 已滿（4/4 人），請等有人離開後再按「加入房間」，已停止自動重連。';}
+async function connect(r){
+ const capturedRoom=String(r).toUpperCase();
+ const gen=++connGen; // invalidates every older socket/timer callback
+ clearTimeout(reconnectTimer);reconnectTimer=null;
+ room=capturedRoom;$('room').value=capturedRoom;
+ const token=sessionStorage.getItem(tokenKeyFor(capturedRoom));
+ if(!token&&await roomIsFull(capturedRoom)){ // reserved-seat resume skips this
+   if(gen===connGen)showFull(capturedRoom);return;}
+ if(gen!==connGen)return; // user switched rooms while checking capacity
  const proto=location.protocol==='https:'?'wss:':'ws:';
- const token=sessionStorage.getItem(tokenKey());
- ws=new WebSocket(proto+'//'+location.host+'/ws?room='+encodeURIComponent(room)+(token?'&resume=1':''));
- ws.onopen=()=>{if(token){$('status').textContent='重連中，恢復身分…';
-   ws.send(JSON.stringify({type:'resume',token}));}
-  $('copy').disabled=false;history.replaceState(null,'','?room='+room);};
- ws.onmessage=e=>{const m=JSON.parse(e.data);
-  if(m.type==='welcome'){myId=m.id;host=m.host;$('start').disabled=!host;reconnectAttempts=0;
-   if(m.resumeToken)sessionStorage.setItem(tokenKey(),m.resumeToken);
-   ws.send(JSON.stringify({type:'name',name:$('name').value.trim()}));
-   $('status').textContent=m.resumed?'✅ 已恢復身分（同一玩家）':'已連線房間 '+room+'，等朋友加入（2～4 人）';}
-  if(m.type==='resume_failed'){resumeFailed=true;sessionStorage.removeItem(tokenKey());
+ const sock=new WebSocket(proto+'//'+location.host+'/ws?room='+encodeURIComponent(capturedRoom)+(token?'&resume=1':''));
+ ws=sock;
+ let welcomed=false,resumeFailed=false;
+ const stale=()=>gen!==connGen||ws!==sock;
+ const schedule=(delay,fn)=>{clearTimeout(reconnectTimer);
+   reconnectTimer=setTimeout(()=>{if(!stale())fn();},delay);};
+ sock.onopen=()=>{if(stale())return;
+  if(token){$('status').textContent='重連中，恢復身分…';
+   sock.send(JSON.stringify({type:'resume',token}));}
+  $('copy').disabled=false;history.replaceState(null,'','?room='+capturedRoom);};
+ sock.onmessage=e=>{if(stale())return;
+  let m;try{m=JSON.parse(e.data)}catch(err){return}
+  if(!m||typeof m!=='object'||Array.isArray(m))return;
+  if(m.type==='welcome'){welcomed=true;myId=m.id;host=m.host;$('start').disabled=!host;reconnectAttempts=0;
+   if(m.resumeToken)sessionStorage.setItem(tokenKeyFor(capturedRoom),m.resumeToken);
+   sock.send(JSON.stringify({type:'name',name:$('name').value.trim()}));
+   $('status').textContent=m.resumed?'✅ 已恢復身分（同一玩家）':'已連線房間 '+capturedRoom+'，等朋友加入（2～4 人）';}
+  if(m.type==='resume_failed'){resumeFailed=true;sessionStorage.removeItem(tokenKeyFor(capturedRoom));
    $('status').textContent='原身分已過期，改以新玩家加入…';}
-  if(m.type==='state'){state=m;const me=m.players.find(p=>p.id===myId);
+  if(m.type==='state'&&Array.isArray(m.players)){state=m;const me=m.players.find(p=>p.id===myId);
    if(me){host=me.host;$('start').disabled=!host;}render();}
   if(m.type==='chat'){$('chat').innerHTML+='<div><b>'+esc(m.name)+'</b>：'+esc(m.text)+'</div>';$('chat').scrollTop=1e6;}};
- ws.onclose=e=>{$('start').disabled=true;
-  if(resumeFailed){setTimeout(()=>connect(room),300);return;}
-  if(intentionalClose||e.code===4002){$('status').textContent=e.code===4002?'此身分已在另一個分頁接手':'已離開房間';return;}
-  if(room&&reconnectAttempts<12){reconnectAttempts++;
+ sock.onclose=async e=>{if(stale())return; // old room's close must not touch the new room
+  $('start').disabled=true;
+  if(resumeFailed){schedule(300,()=>connect(capturedRoom));return;}
+  if(e.code===4002){$('status').textContent='此身分已在另一個分頁接手';return;}
+  if(!welcomed&&await roomIsFull(capturedRoom)){if(!stale())showFull(capturedRoom);return;}
+  if(stale())return;
+  if(reconnectAttempts<12){reconnectAttempts++;
    const delay=Math.min(1000*Math.pow(2,reconnectAttempts-1),5000);
    $('status').textContent='連線中斷，'+Math.round(delay/1000)+' 秒後自動重連（第 '+reconnectAttempts+' 次，30 秒內可恢復身分）…';
-   clearTimeout(reconnectTimer);reconnectTimer=setTimeout(()=>connect(room),delay);}
+   schedule(delay,()=>connect(capturedRoom));}
   else $('status').textContent='連線中斷，請重新加入房間';};}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
-function freshConnect(r){intentionalClose=true;clearTimeout(reconnectTimer);reconnectAttempts=0;
- if(ws){try{ws.close()}catch(e){}}setTimeout(()=>connect(r),50);}
+function freshConnect(r){connGen++;clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempts=0;
+ const old=ws;ws=null;if(old){try{old.close()}catch(e){}}connect(r);}
 $('create').onclick=()=>freshConnect(code());
 $('join').onclick=()=>{const r=$('room').value.trim();if(r)freshConnect(r);else $('status').textContent='請輸入房間代碼';};
 $('start').onclick=()=>ws&&ws.send(JSON.stringify({type:'start'}));
@@ -286,5 +323,5 @@ function render(){if(!state)return;
   ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(bx,by,55,0,7);ctx.fillStyle='#fff';ctx.fill();
   ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(kx,ky,26,0,7);ctx.fill();ctx.globalAlpha=1;}}
 render();
-window.__flock={version:'2.6.0',getState:()=>state};
+window.__flock={version:'2.6.1',getState:()=>state};
 </script></body></html>`;

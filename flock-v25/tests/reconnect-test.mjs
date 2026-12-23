@@ -126,14 +126,22 @@ await waitFor(() => A.state?.players.length === 3);
 record('welcome 含不可猜測 token', [A, B, C].every(c => typeof c.token === 'string' && c.token.length >= 40),
   `token lengths=${[A, B, C].map(c => c.token?.length).join(',')}（不印出 token）`);
 A.send({ type: 'start' });
-await waitFor(() => A.state?.phase === 'playing');
+await waitFor(() => A.state?.phase === 'playing' && [A, B, C].every(c => c.me()?.role));
 const catC = [A, B, C].find(c => c.me()?.role === 'cat');
 const pigeons = [A, B, C].filter(c => c.me()?.role === 'pigeon');
 record('開局身分', !!catC && pigeons.length === 2, `roles=${A.state.players.map(p => p.role).join(',')}`);
 
 // pigeon collects one bread, then disconnects and resumes
 const pig = pigeons[0];
-const bread = () => pig.state.breads[0];
+// park the cat in the far corner first so an idle cat cannot catch the
+// collecting pigeon mid-route (online latency made this flaky)
+const corners = [{ x: 60, y: 60 }, { x: 900, y: 60 }, { x: 60, y: 480 }, { x: 900, y: 480 }];
+const farCorner = corners.sort((a, b) =>
+  Math.hypot(b.x - pig.me().x, b.y - pig.me().y) - Math.hypot(a.x - pig.me().x, a.y - pig.me().y))[0];
+await steer(catC, () => farCorner, () => Math.hypot(catC.me().x - farCorner.x, catC.me().y - farCorner.y) < 45, 15000);
+const bread = () => pig.state.breads
+  .map(b => ({ b, d: Math.hypot(b.x - catC.me().x, b.y - catC.me().y) }))
+  .sort((a, b2) => b2.d - a.d)[0]?.b;
 await steer(pig, bread, () => pig.me()?.score >= 1, 20000);
 const pigBefore = { ...pig.me() };
 record('鴿子重連前先收集', pigBefore.score >= 1, `score=${pigBefore.score} pos=(${pigBefore.x},${pigBefore.y})`);
