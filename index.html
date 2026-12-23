@@ -1,0 +1,214 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>鴿影行動｜雙人版測試</title>
+<meta name="description" content="原創雙人合作小遊戲：同機雙人，或兩個獨立瀏覽器以房間代碼連線測試，內建留言區。">
+<style>
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;font-family:system-ui,-apple-system,"PingFang TC","Microsoft JhengHei",sans-serif;background:#172033;color:#fff}
+body{background:radial-gradient(1000px 600px at 20% -10%,#35507d,transparent),radial-gradient(900px 500px at 90% 0,#5b3a63,transparent),#172033;padding:14px}
+.wrap{max-width:1040px;margin:auto}
+header{display:flex;justify-content:space-between;gap:12px;align-items:end;flex-wrap:wrap;margin:4px 2px 12px}
+h1{margin:0;font-size:clamp(28px,5vw,44px);letter-spacing:.04em}h1 span{color:#ffd166}
+.sub{opacity:.86;margin-top:4px}.badge{background:#ffffff1c;border:1px solid #ffffff33;padding:7px 10px;border-radius:999px;font-size:13px}
+.panel{background:#ffffff12;border:1px solid #ffffff24;border-radius:18px;padding:12px;backdrop-filter:blur(8px)}
+.controls{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:10px}
+button,input{font:inherit;border-radius:12px;border:1px solid #ffffff35;padding:10px 13px}
+button{background:#ffd166;color:#241a05;font-weight:800;cursor:pointer}button.secondary{background:#ffffff18;color:#fff}button:disabled{opacity:.45;cursor:not-allowed}
+input{background:#0d1526;color:#fff;min-width:150px;text-transform:uppercase}
+#status{font-size:14px;opacity:.95}
+canvas{display:block;width:100%;aspect-ratio:16/9;background:#9fd3e8;border-radius:16px;touch-action:none;box-shadow:0 18px 50px #0008}
+.hud{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.hud div{background:#0d1526aa;border:1px solid #ffffff22;border-radius:12px;padding:8px 11px}
+.grid{display:grid;grid-template-columns:1.2fr .8fr;gap:12px;margin-top:12px}@media(max-width:760px){.grid{grid-template-columns:1fr}}
+h2{font-size:18px;margin:2px 0 8px}ul{margin:6px 0;padding-left:20px;line-height:1.65}
+#comments{height:170px;overflow:auto;background:#0d1526aa;border-radius:12px;padding:10px;line-height:1.55}
+#comments .me{color:#8ecbff}#comments .peer{color:#ffc48f}#comments .sys{opacity:.75;font-size:13px}
+.commentRow{display:flex;gap:8px;margin-top:8px}.commentRow input{flex:1;text-transform:none;min-width:0}
+.small{font-size:13px;opacity:.82;line-height:1.6}.linkBox{word-break:break-all;background:#0d1526aa;padding:9px;border-radius:10px;margin-top:8px;display:none}
+a{color:#8ecbff}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <div><h1>鴿影<span>行動</span></h1><div class="sub">雙人合作測試版：一起收集麵包屑，避開巡邏貓。</div></div>
+  <div class="badge">v0.1.0 測試版 · 免登入 · 無課金</div>
+</header>
+
+<section class="panel">
+  <div class="controls">
+    <button id="localBtn">同機雙人開始</button>
+    <button id="hostBtn" class="secondary">建立房間（玩家1）</button>
+    <input id="roomInput" maxlength="12" placeholder="輸入房間代碼" aria-label="房間代碼">
+    <button id="joinBtn" class="secondary">加入房間（玩家2）</button>
+    <button id="copyBtn" class="secondary" disabled>複製協作連結</button>
+  </div>
+  <div id="status">尚未開始。可先玩同機雙人，或建立房間後把連結傳給另一台裝置／另一個瀏覽器。</div>
+  <div id="linkBox" class="linkBox"></div>
+  <div class="hud">
+    <div>模式：<b id="mode">未開始</b></div><div>麵包屑：<b id="score">0 / 10</b></div>
+    <div>時間：<b id="time">90</b> 秒</div><div>連線：<b id="conn">離線</b></div>
+  </div>
+  <canvas id="game" width="960" height="540" aria-label="鴿影行動遊戲畫面"></canvas>
+  <p class="small">同機雙人：玩家1 用 WASD，玩家2 用方向鍵；手機可左右半邊各拖曳控制一隻鴿子。線上雙瀏覽器：房主是玩家1，加入者是玩家2，雙方都可用 WASD／方向鍵／拖曳。收集 10 份麵包屑獲勝；被貓碰到會回到起點並掉 1 份（最低 0）。</p>
+</section>
+
+<div class="grid">
+<section class="panel">
+  <h2>留言協作區</h2>
+  <div id="comments"><div class="sys">系統：留言會即時傳給已連線的另一位玩家；未連線時只顯示在這台裝置，不會上傳保存。</div></div>
+  <div class="commentRow"><input id="commentInput" maxlength="120" placeholder="輸入測試留言，例如：我進房了、左邊卡住"><button id="sendBtn">送出</button></div>
+  <p class="small">房間代碼等同鑰匙，只傳給要一起測試的人。不要在留言貼密碼、驗證碼或私人資料。</p>
+</section>
+<section class="panel">
+  <h2>兩個獨立瀏覽器怎麼測</h2>
+  <ul>
+    <li>瀏覽器 A 按「建立房間」，複製協作連結。</li>
+    <li>瀏覽器 B（可另一台手機／電腦）開連結，會自動填入房間代碼，再按「加入房間」。</li>
+    <li>雙方移動、收集麵包屑、互傳一則留言，確認畫面同步。</li>
+    <li>若公司／校園網路阻擋 WebRTC，改用一般家用網路或手機網路再測。</li>
+  </ul>
+</section>
+</div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+'use strict';
+const W=960,H=540,canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const $=id=>document.getElementById(id);
+const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
+const state={mode:'idle',role:null,room:'',connected:false,running:false,score:0,time:90,last:0,sendAt:0,
+ p1:{x:150,y:430,vx:0,vy:0,face:1},p2:{x:810,y:430,vx:0,vy:0,face:-1},
+ cat:{x:480,y:270,angle:0,speed:92},breads:[],message:'',version:'0.1.0'};
+const keys={},touch={p1:null,p2:null},remoteInput={x:0,y:0};
+let peer=null,conn=null,inviteLink='';
+
+function makeBreads(){const pts=[[180,150],[330,105],[480,150],[630,105],[790,150],[240,300],[720,300],[390,390],[570,390],[480,250]];
+ state.breads=pts.map(([x,y],i)=>({id:i,x,y,taken:false}));}
+function reset(mode,role){state.mode=mode;state.role=role;state.running=true;state.score=0;state.time=90;
+ state.p1={x:150,y:430,vx:0,vy:0,face:1};state.p2={x:810,y:430,vx:0,vy:0,face:-1};
+ state.cat={x:480,y:270,angle:0,speed:92};makeBreads();updateHud();}
+function setStatus(t){$('status').textContent=t;}
+function updateHud(){$('mode').textContent=state.mode==='local'?'同機雙人':state.mode==='online'?(state.role==='host'?'線上玩家1（房主）':'線上玩家2'):'未開始';
+ $('score').textContent=state.score+' / 10';$('time').textContent=Math.max(0,Math.ceil(state.time));$('conn').textContent=state.connected?'已連線':(state.mode==='online'?'等待對方':'離線');}
+function addComment(text,who='sys',label='系統'){const d=document.createElement('div');d.className=who;d.textContent=label+'：'+text;
+ $('comments').appendChild(d);$('comments').scrollTop=$('comments').scrollHeight;}
+function inputFor(player){let x=0,y=0;
+ if(state.mode==='online'&&state.role==='host'&&player==='p2')return remoteInput;
+ const useArrows=state.mode==='local'&&player==='p2';
+ if(useArrows){x=(keys.ArrowRight?1:0)-(keys.ArrowLeft?1:0);y=(keys.ArrowDown?1:0)-(keys.ArrowUp?1:0);}
+ else{x=(keys.d||keys.ArrowRight?1:0)-(keys.a||keys.ArrowLeft?1:0);y=(keys.s||keys.ArrowDown?1:0)-(keys.w||keys.ArrowUp?1:0);}
+ const t=touch[player];if(t){x=t.x;y=t.y;}
+ const m=Math.hypot(x,y);return m>1?{x:x/m,y:y/m}:{x,y};}
+function movePigeon(p,input,dt){const speed=245;p.vx=input.x*speed;p.vy=input.y*speed;
+ p.x=clamp(p.x+p.vx*dt,42,W-42);p.y=clamp(p.y+p.vy*dt,92,H-42);if(input.x)p.face=input.x>0?1:-1;}
+function simulate(dt){if(!state.running)return;state.time-=dt;
+ if(state.time<=0){state.time=0;state.running=false;state.message='時間到！再挑戰一次。';}
+ movePigeon(state.p1,inputFor('p1'),dt);movePigeon(state.p2,inputFor('p2'),dt);
+ const target=dist(state.cat,state.p1)<dist(state.cat,state.p2)?state.p1:state.p2;
+ const dx=target.x-state.cat.x,dy=target.y-state.cat.y,m=Math.hypot(dx,dy)||1;
+ state.cat.x+=dx/m*state.cat.speed*dt;state.cat.y+=dy/m*state.cat.speed*dt;state.cat.angle=Math.atan2(dy,dx);
+ for(const b of state.breads){if(!b.taken&&(dist(b,state.p1)<38||dist(b,state.p2)<38)){b.taken=true;state.score++;
+   if(state.score>=10){state.running=false;state.message='任務完成！雙鴿合作成功。';}}}
+ for(const [p,start] of [[state.p1,150],[state.p2,810]]){if(dist(p,state.cat)<42){p.x=start;p.y=430;state.score=Math.max(0,state.score-1);
+   const b=[...state.breads].reverse().find(v=>v.taken);if(b)b.taken=false;state.cat.x=480;state.cat.y=200;state.message='被貓發現了！回到起點，掉 1 份麵包屑。';}}
+ updateHud();}
+function snapshot(){return{type:'state',p1:state.p1,p2:state.p2,cat:state.cat,breads:state.breads,score:state.score,time:state.time,running:state.running,message:state.message};}
+function applySnapshot(s){Object.assign(state.p1,s.p1);Object.assign(state.p2,s.p2);Object.assign(state.cat,s.cat);
+ state.breads=s.breads;state.score=s.score;state.time=s.time;state.running=s.running;state.message=s.message||'';updateHud();}
+function send(data){if(conn&&conn.open)conn.send(data);}
+function handleData(data){if(!data||typeof data!=='object')return;
+ if(data.type==='input'&&state.role==='host'){remoteInput.x=clamp(+data.x||0,-1,1);remoteInput.y=clamp(+data.y||0,-1,1);}
+ if(data.type==='state'&&state.role==='guest')applySnapshot(data);
+ if(data.type==='comment')addComment(String(data.text||'').slice(0,120),'peer','對方');
+ if(data.type==='hello'&&state.role==='host'){addComment('玩家2 已加入房間。','sys');send(snapshot());}}
+function setupConn(c){conn=c;conn.on('open',()=>{state.connected=true;updateHud();setStatus('已連線，可以開始雙人測試。');
+  if(state.role==='guest')send({type:'hello'});if(state.role==='host')send(snapshot());});
+ conn.on('data',handleData);conn.on('close',()=>{state.connected=false;updateHud();setStatus('對方已離線，房間仍可等待重新加入。');addComment('對方離線。','sys');});
+ conn.on('error',e=>{setStatus('連線錯誤：'+(e&&e.message?e.message:e));});}
+function roomCode(){const chars='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';let s='';for(let i=0;i<6;i++)s+=chars[Math.floor(Math.random()*chars.length)];return s;}
+function peerId(code){return 'pigeon-shadow-action-'+code.toLowerCase();}
+function ensurePeer(){if(typeof Peer==='undefined'){setStatus('線上連線元件載入失敗；同機雙人仍可玩。請檢查網路後重新整理。');return false;}return true;}
+function startHost(){if(!ensurePeer())return;const code=roomCode();state.room=code;$('roomInput').value=code;reset('online','host');
+ inviteLink=location.origin+location.pathname+'?room='+encodeURIComponent(code);
+ $('linkBox').style.display='block';$('linkBox').textContent='協作連結：'+inviteLink+'（房間代碼 '+code+'）';$('copyBtn').disabled=false;
+ setStatus('正在建立房間 '+code+' …');peer=new Peer(peerId(code));
+ peer.on('open',()=>setStatus('房間 '+code+' 已建立。把協作連結傳給另一位玩家。'));
+ peer.on('connection',setupConn);peer.on('error',e=>setStatus('建立房間失敗：'+(e&&e.message?e.message:e)+'。可重新整理再試。'));}
+function startGuest(){if(!ensurePeer())return;const code=$('roomInput').value.trim().toUpperCase();if(!code){setStatus('請先輸入房間代碼。');return;}
+ state.room=code;reset('online','guest');setStatus('正在加入房間 '+code+' …');peer=new Peer();
+ peer.on('open',()=>setupConn(peer.connect(peerId(code),{reliable:true})));
+ peer.on('error',e=>setStatus('加入失敗：'+(e&&e.message?e.message:e)+'。請確認房主已建立房間、代碼正確。'));}
+$('localBtn').onclick=()=>{reset('local',null);setStatus('同機雙人開始：WASD 控制藍圍巾，方向鍵控制橘圍巾。');};
+$('hostBtn').onclick=startHost;$('joinBtn').onclick=startGuest;
+$('copyBtn').onclick=async()=>{try{await navigator.clipboard.writeText(inviteLink);setStatus('協作連結已複製。');}
+ catch(e){setStatus('複製失敗，請手動複製下方連結。');}};
+function sendComment(){const text=$('commentInput').value.trim();if(!text)return;$('commentInput').value='';
+ addComment(text,'me','我');send({type:'comment',text});}
+$('sendBtn').onclick=sendComment;$('commentInput').addEventListener('keydown',e=>{if(e.key==='Enter')sendComment();});
+addEventListener('keydown',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=true;
+ if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key))e.preventDefault();});
+addEventListener('keyup',e=>{keys[e.key.length===1?e.key.toLowerCase():e.key]=false;});
+const pointers=new Map();
+canvas.addEventListener('pointerdown',e=>{canvas.setPointerCapture(e.pointerId);const r=canvas.getBoundingClientRect();
+ const side=state.mode==='online'?(state.role==='host'?'p1':'p2'):((e.clientX-r.left)<r.width/2?'p1':'p2');
+ pointers.set(e.pointerId,{side,x:e.clientX,y:e.clientY});touch[side]={x:0,y:0};});
+canvas.addEventListener('pointermove',e=>{const p=pointers.get(e.pointerId);if(!p)return;
+ touch[p.side]={x:clamp((e.clientX-p.x)/45,-1,1),y:clamp((e.clientY-p.y)/45,-1,1)};});
+function endPointer(e){const p=pointers.get(e.pointerId);if(p)touch[p.side]=null;pointers.delete(e.pointerId);}
+canvas.addEventListener('pointerup',endPointer);canvas.addEventListener('pointercancel',endPointer);
+
+function roundRect(x,y,w,h,r){ctx.beginPath();ctx.roundRect(x,y,w,h,r);}
+function drawBackground(){const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#8fd0ef');g.addColorStop(.42,'#cfe8c9');g.addColorStop(1,'#7dbb72');
+ ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.fillStyle='#fff8';for(const [x,y,s] of [[130,62,1],[760,48,.8],[520,78,.65]]){ctx.beginPath();ctx.ellipse(x,y,58*s,20*s,0,0,7);ctx.ellipse(x+38*s,y+4,42*s,16*s,0,0,7);ctx.fill();}
+ ctx.fillStyle='#5b7fa6';for(let i=0;i<7;i++){const x=i*145+8,h=72+(i%3)*24;ctx.fillRect(x,118-h,104,h);}
+ ctx.fillStyle='#ffe9a8';for(let i=0;i<70;i++)ctx.fillRect((i*137)%W,48+(i*53)%62,7,9);
+ ctx.fillStyle='#69a85f';ctx.fillRect(0,118,W,H-118);
+ ctx.strokeStyle='#ffffff35';ctx.lineWidth=18;ctx.beginPath();ctx.moveTo(0,455);ctx.bezierCurveTo(280,390,650,505,W,420);ctx.stroke();
+ ctx.fillStyle='#3f7d45';for(const [x,y] of [[70,180],[890,190],[95,340],[875,350],[480,130]]){ctx.beginPath();ctx.arc(x,y,34,0,7);ctx.arc(x+28,y+10,25,0,7);ctx.fill();
+  ctx.fillStyle='#795548';ctx.fillRect(x-5,y+24,10,28);ctx.fillStyle='#3f7d45';}}
+function drawBread(b){ctx.save();ctx.translate(b.x,b.y);ctx.rotate(-.25);ctx.fillStyle='#d99a45';roundRect(-15,-10,30,20,9);ctx.fill();
+ ctx.fillStyle='#f4c978';roundRect(-11,-7,22,13,7);ctx.fill();ctx.restore();}
+function drawPigeon(p,color,label){ctx.save();ctx.translate(p.x,p.y);ctx.scale(p.face,1);
+ ctx.fillStyle='#0003';ctx.beginPath();ctx.ellipse(0,25,30,8,0,0,7);ctx.fill();
+ const flap=Math.sin(performance.now()/90+(label==='P1'?0:2))*7;
+ ctx.fillStyle='#718096';ctx.beginPath();ctx.ellipse(-22,2-flap*.25,24,10,-.55,0,7);ctx.fill();
+ ctx.fillStyle='#aebfd0';ctx.beginPath();ctx.ellipse(0,4,31,22,-.12,0,7);ctx.fill();
+ ctx.fillStyle='#cbd8e5';ctx.beginPath();ctx.arc(24,-13,16,0,7);ctx.fill();
+ ctx.fillStyle=color;ctx.fillRect(8,-3,24,8);
+ ctx.fillStyle='#f59e0b';ctx.beginPath();ctx.moveTo(38,-13);ctx.lineTo(52,-9);ctx.lineTo(38,-5);ctx.fill();
+ ctx.fillStyle='#172033';ctx.beginPath();ctx.arc(28,-16,3,0,7);ctx.fill();
+ ctx.strokeStyle='#e76f51';ctx.lineWidth=3;ctx.beginPath();ctx.moveTo(-4,24);ctx.lineTo(-7,34);ctx.moveTo(10,24);ctx.lineTo(13,34);ctx.stroke();
+ ctx.restore();ctx.fillStyle='#172033';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText(label,p.x,p.y-42);}
+function drawCat(){const c=state.cat;ctx.save();ctx.translate(c.x,c.y);ctx.rotate(c.angle);
+ ctx.fillStyle='#0003';ctx.beginPath();ctx.ellipse(0,24,34,8,0,0,7);ctx.fill();
+ ctx.fillStyle='#4a3728';ctx.beginPath();ctx.ellipse(0,3,34,21,0,0,7);ctx.fill();
+ ctx.beginPath();ctx.arc(28,-8,17,0,7);ctx.fill();
+ ctx.beginPath();ctx.moveTo(17,-20);ctx.lineTo(22,-36);ctx.lineTo(30,-21);ctx.moveTo(32,-21);ctx.lineTo(42,-34);ctx.lineTo(43,-17);ctx.fill();
+ ctx.strokeStyle='#4a3728';ctx.lineWidth=8;ctx.beginPath();ctx.moveTo(-31,0);ctx.quadraticCurveTo(-58,-22,-48,-42);ctx.stroke();
+ ctx.fillStyle='#ffd166';ctx.beginPath();ctx.arc(34,-11,3,0,7);ctx.fill();ctx.restore();
+ ctx.fillStyle='#7c2d12';ctx.font='bold 14px system-ui';ctx.textAlign='center';ctx.fillText('巡邏貓',c.x,c.y-48);}
+function draw(){drawBackground();for(const b of state.breads)if(!b.taken)drawBread(b);
+ drawPigeon(state.p1,'#2563eb','P1');drawPigeon(state.p2,'#f97316','P2');drawCat();
+ if(state.message){ctx.fillStyle='#172033cc';roundRect(230,18,500,42,14);ctx.fill();ctx.fillStyle='#fff';
+  ctx.font='bold 19px system-ui';ctx.textAlign='center';ctx.fillText(state.message,480,45);}
+ if(!state.running&&state.mode!=='idle'){ctx.fillStyle='#17203399';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';
+  ctx.font='bold 36px system-ui';ctx.textAlign='center';ctx.fillText(state.score>=10?'任務完成':'本局結束',480,255);
+  ctx.font='20px system-ui';ctx.fillText('按上方按鈕重新開始',480,292);}}
+function frame(now){const dt=Math.min(.033,(now-state.last)/1000||0);state.last=now;
+ if(state.mode!=='online'||state.role==='host')simulate(dt);
+ if(state.mode==='online'&&now-state.sendAt>50){state.sendAt=now;
+  if(state.role==='host')send(snapshot());else if(state.role==='guest')send({type:'input',...inputFor('p2')});}
+ draw();requestAnimationFrame(frame);}
+makeBreads();updateHud();
+const roomParam=new URLSearchParams(location.search).get('room');
+if(roomParam){$('roomInput').value=roomParam.toUpperCase();setStatus('已收到協作連結，房間代碼 '+roomParam.toUpperCase()+'。按「加入房間」即可用這個瀏覽器當玩家2。');}
+window.__game={version:state.version,getState:()=>JSON.parse(JSON.stringify({mode:state.mode,role:state.role,room:state.room,connected:state.connected,running:state.running,score:state.score,time:state.time,p1:state.p1,p2:state.p2,cat:state.cat}))};
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
