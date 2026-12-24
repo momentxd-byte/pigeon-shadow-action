@@ -1,10 +1,12 @@
-// 鴿影行動 Flock V2.6.1 — Cloudflare Worker + Durable Objects multiplayer (2-4 players)
+// 鴿影行動 Flock V2.6.2 — Cloudflare Worker + Durable Objects multiplayer (2-4 players)
 // Server-authoritative: random identity (1 cat hunter, rest pigeons), breadcrumbs, win/lose.
-// V2.6.1: disconnect/resume with unguessable token (only SHA-256 hash stored server-side),
+// V2.6.2: disconnect/resume with unguessable token (only SHA-256 hash stored server-side),
 // 30s grace period restoring same id/role/score/alive/position; host never duplicated.
-// V2.6.1: DOT-03 stale-socket guard on room switch, DOT-04 message-shape validation,
+// V2.6.2: F261-01 serialized resume (token consumed atomically), F261-02 finite-number
+// input validation, F261-03 room switch clears old UI state, F261-04 type whitelist.
+// V2.6.1: DOT-03 stale-socket guard, DOT-04 message-shape validation,
 // fast explicit room-full rejection + /room-status so the UI stops retrying a full room.
-const W=960,H=540,TIME=90,GOAL=10,VERSION='2.6.1';
+const W=960,H=540,TIME=90,GOAL=10,VERSION='2.6.2';
 // DOT-04: every inbound message must parse to a non-null, non-array object with a string type.
 function parseMsg(data){let m;try{m=JSON.parse(data)}catch(e){return null}
   if(!m||typeof m!=='object'||Array.isArray(m)||typeof m.type!=='string')return null;return m;}
@@ -107,8 +109,11 @@ export class Room{
     server.addEventListener('message',ev=>{
       if(p.ws!==server)return; // superseded socket cannot act
       const m=parseMsg(ev.data);if(!m)return; // DOT-04: null/array/scalar/missing-type ignored
+      if(!['name','input','start','restart','leave','chat'].includes(m.type))return; // F261-04 whitelist, zero broadcast
       if(m.type==='name'&&typeof m.name==='string'&&m.name.trim())p.name=m.name.slice(0,12);
-      if(m.type==='input'){p.dx=Math.max(-1,Math.min(1,+m.dx||0));p.dy=Math.max(-1,Math.min(1,+m.dy||0));}
+      if(m.type==='input'){ // F261-02: only finite numbers; nested/null/array/string ignored, no throw
+        if(typeof m.dx==='number'&&Number.isFinite(m.dx))p.dx=Math.max(-1,Math.min(1,m.dx));
+        if(typeof m.dy==='number'&&Number.isFinite(m.dy))p.dy=Math.max(-1,Math.min(1,m.dy));}
       if(m.type==='start'&&p.host)this.start();
       if(m.type==='restart'&&p.host){this.reset();this.broadcast();}
       if(m.type==='leave'){this.removePlayer(p);try{server.close(1000,'left')}catch(e){}return;}
@@ -158,7 +163,12 @@ export class Room{
         try{server.send(JSON.stringify({type:'resume_failed',reason:'invalid_or_expired'}));}catch(e){}
         try{server.close(4001,'resume failed')}catch(e){}};
       const to=setTimeout(fail,5000);
-      server.addEventListener('message',async ev=>{
+      server.addEventListener('message',ev=>{
+        if(settled)return;
+        // F261-01: serialize all resume attempts in this room; token lookup+rotation
+        // in attach() completes before the next attempt checks, so concurrent replay
+        // of the same token can only ever produce one welcome.
+        this.resumeChain=(this.resumeChain||Promise.resolve()).then(async()=>{
         if(settled)return;
         const m=parseMsg(ev.data); // DOT-04: same guard on the resume path
         if(!m||m.type!=='resume'||typeof m.token!=='string'||m.token.length<20||m.token.length>200){
@@ -170,6 +180,7 @@ export class Room{
           this.cleanupExpired();clearTimeout(to);fail();return;}
         settled=true;clearTimeout(to);
         await this.attach(p,server,true);
+        }).catch(()=>{clearTimeout(to);fail();});
       },{once:true});
       return new Response(null,{status:101,webSocket:client});
     }
@@ -201,14 +212,14 @@ export default{
 };
 const HTML=`<!doctype html><html lang="zh-Hant"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>鴿影行動 Flock V2.6.1 多人連線版</title>
+<title>鴿影行動 Flock V2.6.2 多人連線版</title>
 <style>html,body{overscroll-behavior:none}body{margin:0;font-family:system-ui,sans-serif;background:#0f172a;color:#e2e8f0;text-align:center}
 header{padding:10px}h1{margin:4px;font-size:22px}button,input{font-size:16px;padding:12px 16px;min-height:48px;border-radius:10px;border:0;margin:4px;box-sizing:border-box}
 button{background:#0284c7;color:#fff;touch-action:manipulation}button:disabled{background:#475569}input{width:130px;text-transform:uppercase}
 canvas{width:min(100vw,960px);aspect-ratio:16/9;background:#14532d;border-radius:12px;touch-action:none;-webkit-user-select:none;user-select:none}
 #status{padding:6px;min-height:24px}#players{font-size:15px;padding:4px}.small{font-size:13px;color:#94a3b8;padding:8px}
 #chat{max-width:640px;margin:auto;text-align:left;font-size:14px;max-height:110px;overflow:auto;padding:6px}</style></head><body>
-<header><h1>🕊️ 鴿影行動 Flock V2.6.1 多人連線版</h1>
+<header><h1>🕊️ 鴿影行動 Flock V2.6.2 多人連線版</h1>
 <div>2～4 人即時對戰：隨機 1 人當貓，其餘當鴿子收集 10 份麵包屑，90 秒決勝負</div></header>
 <div><input id="name" maxlength="12" placeholder="你的名字">
 <input id="room" maxlength="12" placeholder="房間代碼">
@@ -278,6 +289,9 @@ async function connect(r){
   else $('status').textContent='連線中斷，請重新加入房間';};}
 function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]))}
 function freshConnect(r){connGen++;clearTimeout(reconnectTimer);reconnectTimer=null;reconnectAttempts=0;
+ myId=null;host=false;state=null;$('players').innerHTML='';$('chat').innerHTML='';
+ $('start').disabled=true;$('copy').disabled=true;$('status').textContent='連線中…';
+ ctx.fillStyle='#14532d';ctx.fillRect(0,0,960,540);
  const old=ws;ws=null;if(old){try{old.close()}catch(e){}}connect(r);}
 $('create').onclick=()=>freshConnect(code());
 $('join').onclick=()=>{const r=$('room').value.trim();if(r)freshConnect(r);else $('status').textContent='請輸入房間代碼';};
@@ -323,5 +337,5 @@ function render(){if(!state)return;
   ctx.globalAlpha=.35;ctx.beginPath();ctx.arc(bx,by,55,0,7);ctx.fillStyle='#fff';ctx.fill();
   ctx.globalAlpha=.8;ctx.beginPath();ctx.arc(kx,ky,26,0,7);ctx.fill();ctx.globalAlpha=1;}}
 render();
-window.__flock={version:'2.6.1',getState:()=>state};
+window.__flock={version:'2.6.2',getState:()=>state};
 </script></body></html>`;

@@ -52,3 +52,11 @@ Worker：flock-multiplayer（獨立，未修改 karina-line），免費方案，
 - 線上原 21 項回歸：21/21 PASS（模擬）。證據 tests/auto-cross-test-2026-12-24-v261.log。
 - NOT RUN：真人雙裝置、3–4 真人、邀請連結真人開啟、獨立瀏覽器 context、瀏覽器渲染/手機觸控真機、真 90 秒 timeout（僅縮短 harness 驗判定）、線上 30 秒寬限期過期、3D 畫面。
 - 作者測試 ≠ 獨立驗收；待 Dot/ChatGPT 依 Issue #4 獨立複審，未驗收不合併 main。Antigravity 額度到 2026-12-29 13:18，未重試。
+
+## V2.6.2 (2026-12-24, simulated only)
+F261-01 serialized resume token consumption; F261-02 finite-number dx/dy;
+F261-03 room switch clears old UI; F261-04 type whitelist zero broadcast.
+Local: v262 6/6, v261 regression 14/14, reconnect 16/16, cross 21/21.
+Online: health/homepage 2.6.2 PASS; v261 online functional 8 PASS (2 version-string FAIL expected).
+Deployed flock-multiplayer only; karina-line modified_on unchanged 2026-12-19T04:16:17.928522Z.
+NOT RUN: real two-device, 3-4 real players, invite human open, mobile touch real device, true 90s timeout, online 30s grace expiry, 3D.

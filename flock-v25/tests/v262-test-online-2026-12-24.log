@@ -1,0 +1,5 @@
+PASS online health 2.6.2 — {"ok":true,"version":"2.6.2","service":"flock-multiplayer","resumeGraceSeconds":30}
+PASS online homepage 2.6.2 — title check
+
+2 PASS / 0 FAIL (simulated)
+NOT RUN 真人雙裝置/3-4真人/邀請連結真人開啟/手機觸控實機/90秒真實timeout/線上30秒grace到期

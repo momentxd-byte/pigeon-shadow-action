@@ -1,0 +1,39 @@
+PASS  DOT-03 舊房延遲close不影響新房  — reconnectTimers=0 startDisabled=false
+PASS  DOT-03 舊房延遲message不覆寫token/身分  — newRoomToken=tokenB(未覆寫) myId=B
+PASS  DOT-03 切房後舊重連timer不觸發  — timersBefore=1 sockets=3
+PASS  滿房UI顯示提示且不重連  — sockets=0 timers=0 status=房間 FULL1 已滿（4/4 人），請等有人離開後再按「加入房間」，已停止自動重連。
+PASS  DOT-04 null/array/scalar/缺type/未知type不崩房  — inputs=10 phase=playing chatAfter=還活著
+PASS  DOT-04 resume路徑異常輸入全拒絕  — rejected=10/10 players=2
+PASS  滿席快速明確拒絕(403)  — status=403 rejectMs=4
+PASS  room-status回報full  — {"ok":true,"players":4,"connected":4,"capacity":4,"full":true,"phase":"lobby"}
+PASS  滿席時保留席位仍可resume  — resumed=true
+PASS  前置:鴿子非零分數後被抓  — score=1 alive=false phase=playing
+PASS  被抓狀態+非零分數恢復  — alive=false score=1 role=pigeon
+PASS  貓身分恢復  — role=cat
+PASS  timeout判定(本機縮短剩餘時間,非真90秒)  — phase=ended winner=cat breadsLeft=9
+PASS  實際下一局開始  — lobby=true phase=playing roles=pigeon,pigeon,cat breads=10 time=90
+NOT RUN  真人雙裝置/3-4真人/邀請真人開啟  — 需真人裝置，本輪模擬不代替
+NOT RUN  瀏覽器渲染/手機觸控真機  — mock UI 只驗 callback 邏輯，真機 NOT RUN
+NOT RUN  真90秒timeout  — 本機以縮短剩餘時間驗判定邏輯，未真等 90 秒
+NOT RUN  3D畫面  — 本輪隔離開發，未混入正式修復
+
+=== SUMMARY V2.6.1 專項測試（模擬，本機 harness，非真人實測） ===
+PASS  DOT-03 舊房延遲close不影響新房
+PASS  DOT-03 舊房延遲message不覆寫token/身分
+PASS  DOT-03 切房後舊重連timer不觸發
+PASS  滿房UI顯示提示且不重連
+PASS  DOT-04 null/array/scalar/缺type/未知type不崩房
+PASS  DOT-04 resume路徑異常輸入全拒絕
+PASS  滿席快速明確拒絕(403)
+PASS  room-status回報full
+PASS  滿席時保留席位仍可resume
+PASS  前置:鴿子非零分數後被抓
+PASS  被抓狀態+非零分數恢復
+PASS  貓身分恢復
+PASS  timeout判定(本機縮短剩餘時間,非真90秒)
+PASS  實際下一局開始
+NOT RUN  真人雙裝置/3-4真人/邀請真人開啟
+NOT RUN  瀏覽器渲染/手機觸控真機
+NOT RUN  真90秒timeout
+NOT RUN  3D畫面
+PASS 14/14（NOT RUN 4）

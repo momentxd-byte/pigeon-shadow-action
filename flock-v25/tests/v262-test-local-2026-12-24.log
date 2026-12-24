@@ -1,0 +1,9 @@
+PASS setup welcome+token — 2 players joined
+PASS F261-01 concurrent token replay single welcome — welcome=1 failed=1
+PASS F261-02 nested/abnormal dxdy no throw, finite state — dx=0 dy=0
+PASS F261-02 valid input clamped — dx=0.5 dy=-1
+PASS F261-04 unknown type zero broadcast — sent 2,3 -> 2,3
+PASS F261-03 switch clears players/chat/start/copy — players='' chat='' startDisabled=true
+
+6 PASS / 0 FAIL (simulated)
+NOT RUN 真人雙裝置/3-4真人/邀請連結真人開啟/手機觸控實機/90秒真實timeout/線上30秒grace到期

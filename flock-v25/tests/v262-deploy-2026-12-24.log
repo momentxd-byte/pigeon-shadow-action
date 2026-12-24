@@ -1,0 +1,5 @@
+pre {"target":"2026-12-23T18:56:28.123302Z","karinaLine":"2026-12-19T04:16:17.928522Z","compat":"2026-01-01","bindings":["ROOMS"]}
+upload {"success":true,"modified_on":"2026-12-24T00:56:19.169465Z"}
+health {"ok":true,"version":"2.6.2","service":"flock-multiplayer","resumeGraceSeconds":30}
+post {"target":"2026-12-24T00:56:19.169465Z","karinaLine":"2026-12-19T04:16:17.928522Z"}
+DEPLOY OK karina-line unchanged

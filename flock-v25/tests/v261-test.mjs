@@ -29,7 +29,7 @@ async function mockUiTests() {
     const timers = [], sockets = [], store = new Map(), els = new Map();
     const elem = id => {
       if (!els.has(id)) els.set(id, { value: '', disabled: false, textContent: '', innerHTML: '', scrollTop: 0,
-        addEventListener() {}, getContext: () => ({}) });
+        addEventListener() {}, getContext: () => new Proxy({},{get:()=>()=>{},set:()=>true}) });
       return els.get(id);
     };
     class WS { constructor(url) { this.url = url; this.readyState = 0; this.sent = []; sockets.push(this); }
