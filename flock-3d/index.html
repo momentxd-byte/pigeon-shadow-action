@@ -4,19 +4,20 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <title>鴿影行動 Flock 3D 單機原型</title>
+<link rel="icon" href="data:,">
 <style>
 html,body{margin:0;height:100%;background:#87b7d8;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none}
-canvas{display:block;width:100vw;height:100vh}
-#hud{position:fixed;left:12px;right:12px;top:10px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none}
+canvas{display:block;width:100vw;height:100vh;position:relative;z-index:0}
+#hud{position:fixed;left:12px;right:12px;top:10px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:2}
 #hud h1{margin:0;font-size:18px}
 #hud p{margin:4px 0;font-size:13px}
 #fallback{display:none;position:fixed;inset:0;background:#0f172a;color:#e2e8f0;padding:24px;box-sizing:border-box}
 #fallback a{color:#7dd3fc}
-#stick{position:fixed;left:18px;bottom:22px;width:120px;height:120px;border-radius:50%;background:rgba(255,255,255,.18);border:2px solid rgba(255,255,255,.55)}
-#knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.85)}
-#actions{position:fixed;right:16px;bottom:28px;display:flex;flex-direction:column;gap:10px}
-button{min-width:76px;min-height:48px;border:0;border-radius:14px;background:#0f766e;color:#fff;font-size:16px}
-#note{position:fixed;left:12px;bottom:150px;color:#fff;font-size:12px;text-shadow:0 1px 2px #000;max-width:70vw}
+#stick{position:fixed;left:max(18px, env(safe-area-inset-left));bottom:max(22px, env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:rgba(15,23,42,.28);border:2px solid rgba(255,255,255,.7);touch-action:none;z-index:3}
+#knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.85);pointer-events:none}
+#actions{position:fixed;right:max(16px, env(safe-area-inset-right));bottom:max(28px, env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;z-index:3}
+button{min-width:76px;min-height:48px;border:0;border-radius:14px;background:#0f766e;color:#fff;font-size:16px;touch-action:none}
+#note{position:fixed;left:12px;bottom:150px;color:#fff;font-size:12px;text-shadow:0 1px 2px #000;max-width:70vw;pointer-events:none;z-index:2}
 </style>
 </head>
 <body>
@@ -31,7 +32,7 @@ button{min-width:76px;min-height:48px;border:0;border-radius:14px;background:#0f
   <button id="fly" type="button">飛</button>
   <button id="peck" type="button">啄</button>
 </div>
-<div id="note">這是隔離原型，尚未接入 V2.6.2 多人房間。正式可玩版仍在 flock-multiplayer。</div>
+<div id="note">隔離單機原型，本機預覽用，不是公開網址。尚未接入 V2.6.2 多人房間。</div>
 <div id="fallback">
   <h1>這台裝置無法開啟 WebGL</h1>
   <p>請改玩保留中的 2D 多人版：</p>
@@ -188,62 +189,212 @@ const state = {
   catX:8, catZ:-6, catYaw:0,
   breads:[]
 };
+let manual=false;
+function ended(){ return state.caught || state.won; }
+function setStatus(text){ document.getElementById('status').textContent = text; }
 function resetGame(){
-  state.x=0; state.z=4; state.y=0; state.yaw=0; state.flying=false; state.peck=0;
-  state.score=0; state.caught=false; state.won=false; state.catX=8; state.catZ=-6;
+  state.x=0; state.z=4; state.y=0; state.yaw=0; state.vy=0; state.flying=false; state.peck=0;
+  state.score=0; state.caught=false; state.won=false; state.catX=8; state.catZ=-6; state.catYaw=0;
   state.breads = Array.from({length:10}, (_,i)=>({
     x: Math.sin(i*1.7)*7 + (i%2?2:-2),
     z: Math.cos(i*1.3)*6,
     taken:false
   }));
+  setStatus('收集 10 份麵包。左下搖桿移動，右側拖曳轉鏡頭，雙指縮放。');
 }
 resetGame();
 
 const keys={};
-addEventListener('keydown', e=>{keys[e.key.toLowerCase()]=true; if(e.key===' ') {e.preventDefault(); state.flying=true;}});
-addEventListener('keyup', e=>{keys[e.key.toLowerCase()]=false; if(e.key===' ') state.flying=false;});
+addEventListener('keydown', e=>{
+  keys[e.key.toLowerCase()]=true;
+  if(e.key===' '){ e.preventDefault(); if(!ended()) state.flying=true; }
+});
+addEventListener('keyup', e=>{
+  keys[e.key.toLowerCase()]=false;
+  if(e.key===' ') state.flying=false;
+});
 
 const stick=document.getElementById('stick'), knob=document.getElementById('knob');
 let stickId=null, stickVec={x:0,y:0};
+function resetKnob(){
+  stickVec={x:0,y:0};
+  knob.style.left='36px';
+  knob.style.top='36px';
+}
 function setKnob(dx,dy){
-  const max=36, len=Math.hypot(dx,dy)||1, k=Math.min(1, Math.hypot(dx,dy)/max);
+  const max=36, dist=Math.hypot(dx,dy), len=dist||1, k=Math.min(1, dist/max);
   stickVec={x:(dx/len)*k, y:(dy/len)*k};
   knob.style.left=(36+stickVec.x*max)+'px';
   knob.style.top=(36+stickVec.y*max)+'px';
 }
-stick.addEventListener('pointerdown', e=>{stickId=e.pointerId; stick.setPointerCapture(e.pointerId); const r=stick.getBoundingClientRect(); setKnob(e.clientX-r.left-60, e.clientY-r.top-60);});
-stick.addEventListener('pointermove', e=>{if(e.pointerId!==stickId)return; const r=stick.getBoundingClientRect(); setKnob(e.clientX-r.left-60, e.clientY-r.top-60);});
-function endStick(e){if(e.pointerId!==stickId)return; stickId=null; stickVec={x:0,y:0}; knob.style.left='36px'; knob.style.top='36px';}
-stick.addEventListener('pointerup', endStick); stick.addEventListener('pointercancel', endStick);
+function capturePointer(el, pointerId){
+  try{ el.setPointerCapture(pointerId); }catch{}
+}
+function endStick(e){
+  if(stickId===null) return;
+  if(e && e.pointerId!==stickId) return;
+  stickId=null;
+  resetKnob();
+}
+stick.addEventListener('pointerdown', e=>{
+  if(ended()) return;
+  stickId=e.pointerId;
+  capturePointer(stick, e.pointerId);
+  const r=stick.getBoundingClientRect();
+  setKnob(e.clientX-r.left-60, e.clientY-r.top-60);
+});
+stick.addEventListener('pointermove', e=>{
+  if(e.pointerId!==stickId) return;
+  const r=stick.getBoundingClientRect();
+  setKnob(e.clientX-r.left-60, e.clientY-r.top-60);
+});
+stick.addEventListener('pointerup', endStick);
+stick.addEventListener('pointercancel', endStick);
+stick.addEventListener('lostpointercapture', endStick);
 
-let lookId=null, lastX=0, lastY=0, pinch=0;
+const lookPointers=new Map();
+let lookId=null, lastX=0, lastY=0, pinching=false, pinchDist=0;
+function releaseLook(pointerId){
+  if(pointerId!=null) lookPointers.delete(pointerId);
+  else lookPointers.clear();
+  if(lookPointers.size<2){ pinching=false; pinchDist=0; }
+  if(lookId!==null && (pointerId==null || pointerId===lookId || !lookPointers.has(lookId))) lookId=null;
+  if(!pinching && lookId===null && lookPointers.size===1){
+    const only=[...lookPointers.entries()][0];
+    lookId=only[0]; lastX=only[1].x; lastY=only[1].y;
+  }
+}
+function beginPinch(){
+  pinching=true;
+  lookId=null;
+  const pts=[...lookPointers.values()];
+  pinchDist=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+}
 canvas.addEventListener('pointerdown', e=>{
   if(e.target!==canvas) return;
   if(e.clientX < 160 && e.clientY > innerHeight-170) return;
-  lookId=e.pointerId; lastX=e.clientX; lastY=e.clientY; canvas.setPointerCapture(e.pointerId);
+  lookPointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  capturePointer(canvas, e.pointerId);
+  if(lookPointers.size>=2) beginPinch();
+  else { lookId=e.pointerId; lastX=e.clientX; lastY=e.clientY; }
 });
 canvas.addEventListener('pointermove', e=>{
+  if(!lookPointers.has(e.pointerId)) return;
+  lookPointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
+  if(pinching || lookPointers.size>=2){
+    if(lookPointers.size>=2){
+      const pts=[...lookPointers.values()];
+      const d=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
+      if(pinchDist) state.camDist=Math.max(3.5, Math.min(14, state.camDist - (d-pinchDist)*0.02));
+      pinchDist=d;
+      pinching=true;
+      lookId=null;
+    }
+    return;
+  }
   if(e.pointerId!==lookId) return;
   state.camYaw -= (e.clientX-lastX)*0.008;
   state.camPitch = Math.max(0.12, Math.min(1.1, state.camPitch + (e.clientY-lastY)*0.006));
   lastX=e.clientX; lastY=e.clientY;
 });
-canvas.addEventListener('pointerup', e=>{if(e.pointerId===lookId) lookId=null;});
+function endLook(e){ releaseLook(e.pointerId); }
+canvas.addEventListener('pointerup', endLook);
+canvas.addEventListener('pointercancel', endLook);
+canvas.addEventListener('lostpointercapture', endLook);
 canvas.addEventListener('wheel', e=>{state.camDist=Math.max(3.5, Math.min(14, state.camDist + e.deltaY*0.01));}, {passive:true});
-canvas.addEventListener('touchstart', e=>{if(e.touches.length===2) pinch=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);}, {passive:true});
-canvas.addEventListener('touchmove', e=>{
-  if(e.touches.length===2){
-    const d=Math.hypot(e.touches[0].clientX-e.touches[1].clientX, e.touches[0].clientY-e.touches[1].clientY);
-    if(pinch) state.camDist=Math.max(3.5, Math.min(14, state.camDist - (d-pinch)*0.02));
-    pinch=d;
-  }
-}, {passive:true});
 
 const flyBtn=document.getElementById('fly'), peckBtn=document.getElementById('peck');
-flyBtn.addEventListener('pointerdown', ()=>state.flying=true);
-flyBtn.addEventListener('pointerup', ()=>state.flying=false);
-flyBtn.addEventListener('pointercancel', ()=>state.flying=false);
-peckBtn.addEventListener('click', ()=>{state.peck=0.35;});
+let flyPointer=null;
+function releaseFly(e){
+  if(flyPointer===null) return;
+  if(e && e.pointerId!==flyPointer) return;
+  flyPointer=null;
+  state.flying=false;
+}
+flyBtn.addEventListener('pointerdown', e=>{
+  e.preventDefault();
+  if(ended()) return;
+  flyPointer=e.pointerId;
+  capturePointer(flyBtn, e.pointerId);
+  state.flying=true;
+});
+flyBtn.addEventListener('pointerup', releaseFly);
+flyBtn.addEventListener('pointercancel', releaseFly);
+flyBtn.addEventListener('lostpointercapture', releaseFly);
+peckBtn.addEventListener('pointerdown', e=>{
+  e.preventDefault();
+  if(ended()) return;
+  state.peck=0.35;
+});
+
+function clearControls(){
+  stickId=null;
+  resetKnob();
+  releaseLook(null);
+  flyPointer=null;
+  state.flying=false;
+  for(const k of Object.keys(keys)) keys[k]=false;
+}
+addEventListener('blur', clearControls);
+addEventListener('pagehide', clearControls);
+document.addEventListener('visibilitychange', ()=>{ if(document.hidden) clearControls(); });
+
+function stepSim(dt){
+  if(ended()){
+    state.flying=false;
+    state.peck=0;
+    return;
+  }
+  let ix=stickVec.x, iz=stickVec.y;
+  if(keys.a||keys.arrowleft) ix-=1;
+  if(keys.d||keys.arrowright) ix+=1;
+  if(keys.w||keys.arrowup) iz-=1;
+  if(keys.s||keys.arrowdown) iz+=1;
+  const mag=Math.hypot(ix,iz);
+  if(mag>1){ix/=mag; iz/=mag;}
+  if(mag>0.08){
+    const cy=Math.cos(state.camYaw), sy=Math.sin(state.camYaw);
+    const mx=ix*cy + iz*sy, mz=-ix*sy + iz*cy;
+    const spd=state.flying?4.6:2.8;
+    state.x += mx*spd*dt; state.z += mz*spd*dt;
+    state.yaw = Math.atan2(mx, mz);
+  }
+  state.x=Math.max(-16, Math.min(16, state.x));
+  state.z=Math.max(-16, Math.min(16, state.z));
+  if(state.flying){ state.y=Math.min(2.4, state.y+2.2*dt); }
+  else { state.y=Math.max(0, state.y-3.2*dt); }
+  if(state.peck>0) state.peck-=dt;
+
+  const dx=state.x-state.catX, dz=state.z-state.catZ;
+  const dist=Math.hypot(dx,dz);
+  if(dist>1e-6){
+    state.catX += dx/dist*1.35*dt;
+    state.catZ += dz/dist*1.35*dt;
+    state.catYaw=Math.atan2(dx,dz);
+  }
+  if(!state.flying && dist<0.85){
+    state.caught=true;
+    state.won=false;
+    state.peck=0;
+    state.flying=false;
+    setStatus('被貓抓到了。點畫面重新開始。');
+    return;
+  }
+  if(state.peck>0){
+    for(const b of state.breads){
+      if(!b.taken && Math.hypot(state.x-b.x, state.z-b.z)<0.9 && state.y<0.6){ b.taken=true; state.score++; }
+    }
+  }
+  if(state.score>=10){
+    state.won=true;
+    state.caught=false;
+    state.peck=0;
+    state.flying=false;
+    setStatus('收集完成，鴿子勝利。點畫面再玩一次。');
+    return;
+  }
+  setStatus('麵包 '+state.score+'/10　'+(state.flying?'飛行中':'地面')+'　躲開貓');
+}
 
 function resize(){
   const dpr=Math.min(devicePixelRatio||1, 2);
@@ -259,37 +410,10 @@ function tick(now){
   const dt=Math.min(0.05, (now-last)/1000); last=now;
   frames++; if(now-fpsT>500){ document.getElementById('fps').textContent='FPS '+Math.round(frames*1000/(now-fpsT)); frames=0; fpsT=now; }
 
-  let ix=stickVec.x, iz=stickVec.y;
-  if(keys.a||keys.arrowleft) ix-=1;
-  if(keys.d||keys.arrowright) ix+=1;
-  if(keys.w||keys.arrowup) iz-=1;
-  if(keys.s||keys.arrowdown) iz+=1;
-  const mag=Math.hypot(ix,iz);
-  if(mag>1){ix/=mag; iz/=mag;}
-  if(!state.caught && !state.won && mag>0.08){
-    const cy=Math.cos(state.camYaw), sy=Math.sin(state.camYaw);
-    const mx=ix*cy + iz*sy, mz=-ix*sy + iz*cy;
-    const spd=state.flying?4.6:2.8;
-    state.x += mx*spd*dt; state.z += mz*spd*dt;
-    state.yaw = Math.atan2(mx, mz);
-  }
-  state.x=Math.max(-16, Math.min(16, state.x));
-  state.z=Math.max(-16, Math.min(16, state.z));
-  if(state.flying){ state.y=Math.min(2.4, state.y+2.2*dt); wing+=dt*16; }
-  else { state.y=Math.max(0, state.y-3.2*dt); wing+=dt*(mag>0.08?10:3); }
-  if(state.peck>0) state.peck-=dt;
-
-  // cat chase
-  const dx=state.x-state.catX, dz=state.z-state.catZ, dist=Math.hypot(dx,dz)||1;
-  state.catX += dx/dist*1.35*dt; state.catZ += dz/dist*1.35*dt; state.catYaw=Math.atan2(dx,dz);
-  if(!state.flying && dist<0.85 && !state.won){ state.caught=true; document.getElementById('status').textContent='被貓抓到了。點畫面重新開始。'; }
-  if(state.peck>0){
-    for(const b of state.breads){
-      if(!b.taken && Math.hypot(state.x-b.x, state.z-b.z)<0.9 && state.y<0.6){ b.taken=true; state.score++; }
-    }
-  }
-  if(state.score>=10 && !state.won){ state.won=true; document.getElementById('status').textContent='收集完成，鴿子勝利。點畫面再玩一次。'; }
-  else if(!state.caught && !state.won) document.getElementById('status').textContent='麵包 '+state.score+'/10　'+(state.flying?'飛行中':'地面')+'　躲開貓';
+  if(!manual) stepSim(dt);
+  const moving = !ended() && (Math.hypot(stickVec.x, stickVec.y)>0.08 || keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright);
+  if(state.flying) wing+=dt*16;
+  else wing+=dt*(moving?10:3);
 
   const aspect=canvas.width/canvas.height;
   const eye=[
@@ -327,13 +451,29 @@ function tick(now){
 
   requestAnimationFrame(tick);
 }
-canvas.addEventListener('click', ()=>{ if(state.caught||state.won) resetGame(); });
+canvas.addEventListener('click', ()=>{ if(ended()){ clearControls(); resetGame(); } });
 requestAnimationFrame(tick);
 
 window.__flock3d = {
   version: '3d-solo-prototype',
   webgl: true,
-  getState: ()=>({x:state.x,z:state.z,y:state.y,score:state.score,flying:state.flying,caught:state.caught,won:state.won,breads:state.breads.filter(b=>!b.taken).length,camDist:state.camDist,camYaw:state.camYaw})
+  getState: ()=>({
+    x:state.x, z:state.z, y:state.y, score:state.score, flying:state.flying,
+    caught:state.caught, won:state.won, peck:state.peck,
+    breads:state.breads.filter(b=>!b.taken).length,
+    camDist:state.camDist, camYaw:state.camYaw, camPitch:state.camPitch,
+    catX:state.catX, catZ:state.catZ,
+    input:{stick:stickId!==null, look:lookId!==null, fly:flyPointer!==null, pinching, stickX:stickVec.x, stickY:stickVec.y}
+  }),
+  debug: {
+    setManual(v){ manual=!!v; },
+    set(partial){ Object.assign(state, partial); },
+    setBread(i, patch){ Object.assign(state.breads[i], patch); },
+    step(dt){ stepSim(dt); },
+    peck(){ if(!ended()) state.peck=0.35; },
+    clearControls,
+    reset(){ clearControls(); resetGame(); }
+  }
 };
 </script>
 </body>
