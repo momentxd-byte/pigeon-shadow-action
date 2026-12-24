@@ -236,12 +236,12 @@ const state = {
   breads:[], mode:'solo'
 };
 let manual=false;
-const net = {ws:null, room:'', myId:null, host:false, snap:null, phase:'solo', role:null};
+const net = {ws:null, room:'', myId:null, host:false, snap:null, phase:'solo', role:null, gen:0, resumeTries:0};
 function ended(){ return state.mode==='solo' && (state.caught || state.won); }
 function setStatus(text){ document.getElementById('status').textContent = text; }
 function resetGame(){
   state.x=0; state.z=4; state.y=0; state.yaw=0; state.vy=0; state.flying=false; state.peck=0;
-  state.score=0; state.caught=false; state.won=false; state.catX=8; state.catZ=-6; state.catYaw=0;
+  state.score=0; state.caught=false; state.won=false; state.individualCaught=false; state.teamWon=false; state.catX=8; state.catZ=-6; state.catYaw=0;
   state.camX=0; state.camZ=4; state.mode='solo';
   state.breads = Array.from({length:10}, (_,i)=>({
     x: Math.sin(i*1.7)*7 + (i%2?2:-2),
@@ -452,14 +452,23 @@ function stepSim(dt){
 }
 
 function mapNet(x,y){ return {x:(x/960)*28-14, z:(y/540)*28-14}; }
+function tokenKey(room){ return 'flock3d-resume-'+room; }
+function setHost(host){
+  net.host=!!host;
+  const btn=document.getElementById('start');
+  btn.disabled = !(state.mode==='net' && net.host);
+  btn.textContent = net.phase==='ended' ? '重玩' : '開始';
+}
 function sendMove(){
   if(!net.ws || net.ws.readyState!==1 || net.phase!=='playing') return;
-  const move=readMove();
-  const cy=Math.cos(state.camYaw), sy=Math.sin(state.camYaw);
   let dx=0, dy=0;
-  if(move.mag>0){
-    dx = move.ix*cy + move.iz*sy;
-    dy = -move.ix*sy + move.iz*cy;
+  if(!document.hidden){
+    const move=readMove();
+    const cy=Math.cos(state.camYaw), sy=Math.sin(state.camYaw);
+    if(move.mag>0){
+      dx = move.ix*cy + move.iz*sy;
+      dy = -move.ix*sy + move.iz*cy;
+    }
   }
   net.ws.send(JSON.stringify({type:'input', dx, dy}));
 }
@@ -469,38 +478,81 @@ function applySnap(snap){
   if(me){
     const p=mapNet(me.x, me.y);
     state.x=p.x; state.z=p.z; state.score=me.score; net.role=me.role;
-    state.caught = me.role==='pigeon' && me.alive===false;
-    state.won = snap.phase==='ended' && snap.winner==='pigeons' && me.role==='pigeon';
+    state.individualCaught = me.role==='pigeon' && me.alive===false;
+    state.teamWon = snap.phase==='ended' && snap.winner==='pigeons';
+    state.caught = state.individualCaught;
+    state.won = state.teamWon && me.role==='pigeon';
+    setHost(!!me.host);
   }
   const cat=snap.players.find(p=>p.role==='cat');
   if(cat){ const p=mapNet(cat.x, cat.y); state.catX=p.x; state.catZ=p.z; }
   state.breads = snap.breads.map(b=>{ const p=mapNet(b.x,b.y); return {x:p.x, z:p.z, taken:false}; });
   if(snap.phase==='lobby') setStatus('房間 '+net.room+'　'+snap.players.filter(p=>p.connected).length+'/4　'+(net.host?'可按開始':'等房主'));
-  else if(snap.phase==='playing') setStatus((net.role==='cat'?'你是貓':'你是鴿子')+'　'+snap.time+' 秒　剩 '+snap.breads.length+' 份');
-  else if(snap.phase==='ended') setStatus(snap.winner==='pigeons'?'鴿子隊勝利':'貓勝利');
+  else if(snap.phase==='playing') setStatus((net.role==='cat'?'你是貓':'你是鴿子')+(state.individualCaught?'　你被抓到了':'')+'　'+snap.time+' 秒　剩 '+snap.breads.length+' 份');
+  else if(snap.phase==='ended'){
+    const team=snap.winner==='pigeons'?'鴿子隊勝利':'貓勝利';
+    const personal=state.individualCaught?'　你被抓到了':'';
+    setStatus(team+personal+(net.host?'　可按重玩':''));
+  }
 }
 function leaveNet(){
-  if(net.ws){ try{ net.ws.send(JSON.stringify({type:'leave'})); net.ws.close(); }catch{} }
-  net.ws=null; net.snap=null; net.myId=null; net.host=false; net.phase='solo';
-  document.getElementById('start').disabled=true;
+  net.gen++;
+  const ws=net.ws;
+  net.ws=null; net.snap=null; net.myId=null; net.role=null; net.room=''; net.phase='solo'; net.resumeTries=0;
+  state.individualCaught=false; state.teamWon=false;
+  setHost(false);
+  if(ws){ try{ ws.send(JSON.stringify({type:'leave'})); ws.close(); }catch{} }
 }
-function connectRoom(room){
+function connectRoom(room, resume){
+  const keepTries=!!resume;
   leaveNet();
+  if(!keepTries) net.resumeTries=0;
   clearControls();
   state.mode='net';
+  state.caught=false; state.won=false; state.individualCaught=false; state.teamWon=false;
   net.room=room;
+  net.gen++;
+  const gen=net.gen;
   document.getElementById('room').value=room;
-  setStatus('連線房間 '+room+'…');
-  const ws=new WebSocket(NET.replace('https','wss')+'/ws?room='+encodeURIComponent(room));
+  const token=resume ? sessionStorage.getItem(tokenKey(room)) : null;
+  setStatus((token?'恢復':'連線')+'房間 '+room+'…');
+  const ws=new WebSocket(NET.replace('https','wss')+'/ws?room='+encodeURIComponent(room)+(token?'&resume=1':''));
   net.ws=ws;
+  const current=()=>gen===net.gen && net.ws===ws && state.mode==='net';
+  ws.onopen=()=>{
+    if(!current()) return;
+    if(token) ws.send(JSON.stringify({type:'resume', token}));
+  };
   ws.onmessage=ev=>{
+    if(!current()) return;
     let m; try{ m=JSON.parse(ev.data); }catch{ return; }
     if(!m || typeof m!=='object') return;
-    if(m.type==='welcome'){ net.myId=m.id; net.host=!!m.host; document.getElementById('start').disabled=!net.host; ws.send(JSON.stringify({type:'name', name:'3D'})); }
+    if(m.type==='welcome'){
+      net.myId=m.id;
+      net.resumeTries=0;
+      if(typeof m.resumeToken==='string') sessionStorage.setItem(tokenKey(room), m.resumeToken);
+      setHost(!!m.host);
+      if(!token) ws.send(JSON.stringify({type:'name', name:'3D'}));
+    }
+    if(m.type==='resume_failed'){
+      sessionStorage.removeItem(tokenKey(room));
+      if(current()) connectRoom(room, false);
+      return;
+    }
     if(m.type==='state' && Array.isArray(m.players)) applySnap(m);
   };
-  ws.onclose=()=>{ if(net.ws===ws){ setStatus('連線中斷。可回單機或重新加入。'); } };
-  ws.onerror=()=>setStatus('連不上多人房間。單機仍可玩。');
+  ws.onclose=()=>{
+    if(!current()) return;
+    const saved=sessionStorage.getItem(tokenKey(room));
+    if(saved && net.resumeTries<4){
+      net.resumeTries++;
+      setStatus('連線中斷，正在恢復原身分…');
+      connectRoom(room, true);
+      return;
+    }
+    setStatus('連線中斷。可回單機或重新加入。');
+  };
+  ws.onerror=()=>{ if(!current()) return; setStatus('連不上多人房間。單機仍可玩。'); };
 }
 function roomCode(){
   const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -513,7 +565,10 @@ document.getElementById('join').onclick=()=>{
   const room=document.getElementById('room').value.trim().toUpperCase();
   if(room) connectRoom(room); else setStatus('請輸入房間碼');
 };
-document.getElementById('start').onclick=()=>{ if(net.ws && net.host) net.ws.send(JSON.stringify({type:'start'})); };
+document.getElementById('start').onclick=()=>{
+  if(!net.ws || !net.host || net.ws.readyState!==1) return;
+  net.ws.send(JSON.stringify({type: net.phase==='ended' ? 'restart' : 'start'}));
+};
 setInterval(()=>{ if(state.mode==='net') sendMove(); }, 50);
 
 function resize(){
@@ -646,6 +701,9 @@ window.__flock3d = {
     breads:state.breads.filter(b=>!b.taken).length,
     camDist:state.camDist, camYaw:state.camYaw, camPitch:state.camPitch,
     catX:state.catX, catZ:state.catZ, room:net.room, phase:net.phase, role:net.role,
+    host:net.host, myId:net.myId, gen:net.gen,
+    individualCaught:!!state.individualCaught, teamWon:!!state.teamWon,
+    startDisabled:document.getElementById('start').disabled,
     players: net.snap ? net.snap.players.length : 0,
     input:{stick:stickId!==null, look:lookId!==null, fly:flyPointer!==null, pinching, stickX:stickVec.x, stickY:stickVec.y}
   }),
@@ -657,7 +715,8 @@ window.__flock3d = {
     peck(){ if(!ended()) state.peck=0.35; },
     clearControls,
     reset(){ leaveNet(); clearControls(); resetGame(); },
-    connect: connectRoom
+    connect: connectRoom,
+    sendMove
   }
 };
 </script>

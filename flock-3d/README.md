@@ -26,6 +26,9 @@ python3 -m http.server 8765
 
 ```bash
 node flock-3d/regression.mjs
+node flock-3d/net-regression.mjs
 ```
+
+多人頁會保存 resume token，斷線後嘗試恢復原身分。這不是公開網址。
 
 這不是多人連線完成版。多人仍以 V2.6.2 Worker 為準。
