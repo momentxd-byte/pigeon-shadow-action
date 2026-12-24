@@ -3,36 +3,47 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>鴿影行動 Flock 3D 單機原型</title>
+<title>鴿影行動 Flock 3D</title>
 <link rel="icon" href="data:,">
 <style>
-html,body{margin:0;height:100%;background:#87b7d8;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none}
+html,body{margin:0;height:100%;background:#8eb7d4;overflow:hidden;font-family:system-ui,sans-serif;touch-action:none}
 canvas{display:block;width:100vw;height:100vh;position:relative;z-index:0}
-#hud{position:fixed;left:12px;right:12px;top:10px;color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:2}
+#hud{position:fixed;left:12px;right:12px;top:max(10px, env(safe-area-inset-top));color:#fff;text-shadow:0 1px 2px #000;pointer-events:none;z-index:2}
 #hud h1{margin:0;font-size:18px}
 #hud p{margin:4px 0;font-size:13px}
-#fallback{display:none;position:fixed;inset:0;background:#0f172a;color:#e2e8f0;padding:24px;box-sizing:border-box}
+#fallback{display:none;position:fixed;inset:0;background:#0f172a;color:#e2e8f0;padding:24px;box-sizing:border-box;z-index:5}
 #fallback a{color:#7dd3fc}
-#stick{position:fixed;left:max(18px, env(safe-area-inset-left));bottom:max(22px, env(safe-area-inset-bottom));width:120px;height:120px;border-radius:50%;background:rgba(15,23,42,.28);border:2px solid rgba(255,255,255,.7);touch-action:none;z-index:3}
-#knob{position:absolute;left:36px;top:36px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.85);pointer-events:none}
-#actions{position:fixed;right:max(16px, env(safe-area-inset-right));bottom:max(28px, env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;z-index:3}
+#stick{position:fixed;left:max(16px, env(safe-area-inset-left));bottom:max(20px, env(safe-area-inset-bottom));width:128px;height:128px;border-radius:50%;background:rgba(15,23,42,.34);border:2px solid rgba(255,255,255,.75);touch-action:none;z-index:3}
+#knob{position:absolute;left:40px;top:40px;width:48px;height:48px;border-radius:50%;background:rgba(255,255,255,.9);pointer-events:none}
+#actions{position:fixed;right:max(14px, env(safe-area-inset-right));bottom:max(24px, env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:10px;z-index:3}
 button{min-width:76px;min-height:48px;border:0;border-radius:14px;background:#0f766e;color:#fff;font-size:16px;touch-action:none}
-#note{position:fixed;left:12px;bottom:150px;color:#fff;font-size:12px;text-shadow:0 1px 2px #000;max-width:70vw;pointer-events:none;z-index:2}
+#note{position:fixed;left:12px;bottom:158px;color:#fff;font-size:12px;text-shadow:0 1px 2px #000;max-width:68vw;pointer-events:none;z-index:2}
+#lobby{position:fixed;left:12px;right:12px;top:78px;display:flex;flex-wrap:wrap;gap:6px;z-index:3}
+#lobby input,#lobby button{min-height:40px;border-radius:10px;border:0;padding:0 10px;font-size:14px}
+#lobby input{width:92px;text-transform:uppercase}
+#lobby button{background:#1d4ed8;color:#fff}
 </style>
 </head>
 <body>
 <canvas id="cv"></canvas>
 <div id="hud">
-  <h1>鴿影行動 3D 單機原型</h1>
+  <h1>鴿影行動 3D</h1>
   <p id="status">收集 10 份麵包。左下搖桿移動，右側拖曳轉鏡頭，雙指縮放。</p>
   <p id="fps">FPS --</p>
+</div>
+<div id="lobby">
+  <button id="solo" type="button">單機</button>
+  <button id="create" type="button">開房</button>
+  <input id="room" maxlength="12" placeholder="房間碼" autocomplete="off">
+  <button id="join" type="button">加入</button>
+  <button id="start" type="button" disabled>開始</button>
 </div>
 <div id="stick"><div id="knob"></div></div>
 <div id="actions">
   <button id="fly" type="button">飛</button>
   <button id="peck" type="button">啄</button>
 </div>
-<div id="note">隔離單機原型，本機預覽用，不是公開網址。尚未接入 V2.6.2 多人房間。</div>
+<div id="note">隔離預覽，不是公開網址。多人連線使用既有 V2.6.2 房間，不改正式部署。</div>
 <div id="fallback">
   <h1>這台裝置無法開啟 WebGL</h1>
   <p>請改玩保留中的 2D 多人版：</p>
@@ -40,25 +51,30 @@ button{min-width:76px;min-height:48px;border:0;border-radius:14px;background:#0f
 </div>
 <script>
 const canvas = document.getElementById('cv');
-const gl = canvas.getContext('webgl', {antialias:true, alpha:false});
+const gl = canvas.getContext('webgl', {antialias:true, alpha:false, powerPreference:'low-power'});
 const fallback = document.getElementById('fallback');
 if (!gl) { fallback.style.display = 'block'; throw new Error('webgl unavailable'); }
 
 const vs = `
 attribute vec3 aPos; attribute vec3 aNrm; attribute vec3 aCol;
 uniform mat4 uMVP; uniform mat4 uModel;
-varying vec3 vN; varying vec3 vC;
+varying vec3 vN; varying vec3 vC; varying float vD;
 void main(){
   vN = mat3(uModel) * aNrm; vC = aCol;
-  gl_Position = uMVP * vec4(aPos,1.0);
+  vec4 clip = uMVP * vec4(aPos,1.0);
+  vD = clip.w;
+  gl_Position = clip;
 }`;
 const fs = `
 precision mediump float;
-varying vec3 vN; varying vec3 vC;
+varying vec3 vN; varying vec3 vC; varying float vD;
 void main(){
   vec3 n = normalize(vN);
-  float l = max(dot(n, normalize(vec3(0.35,0.8,0.4))), 0.0);
-  gl_FragColor = vec4(vC * (0.38 + 0.62*l), 1.0);
+  float sun = max(dot(n, normalize(vec3(0.42,0.86,0.28))), 0.0);
+  float hemi = 0.42 + 0.28 * n.y;
+  vec3 lit = vC * (hemi + 0.62 * sun);
+  float fog = clamp((vD - 10.0) / 26.0, 0.0, 0.55);
+  gl_FragColor = vec4(mix(lit, vec3(0.62,0.76,0.86), fog), 1.0);
 }`;
 function compile(type, src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(s));return s;}
 const prog=gl.createProgram();
@@ -145,25 +161,54 @@ function ellipsoid(col, seg=8){
   }
   return {pos:p,nrm:n,idx,col};
 }
-
-const pigeonMesh = meshFrom([
-  Object.assign(ellipsoid([0.75,0.78,0.82]), {}),
-]);
-// rebuild pigeon as grouped draws so wings can flap independently
+function cone(col, seg=6){
+  const p=[], n=[], idx=[];
+  p.push(0,1,0); n.push(0,1,0);
+  for(let i=0;i<=seg;i++){
+    const th=i/seg*Math.PI*2, x=Math.cos(th), z=Math.sin(th);
+    p.push(x,-1,z); n.push(x,0.35,z);
+  }
+  for(let i=0;i<seg;i++) idx.push(0, i+1, i+2);
+  return {pos:p,nrm:n,idx,col};
+}
+function disc(col, seg=12){
+  const p=[0,0,0], n=[0,1,0], idx=[];
+  for(let i=0;i<=seg;i++){
+    const th=i/seg*Math.PI*2;
+    p.push(Math.cos(th),0,Math.sin(th)); n.push(0,1,0);
+  }
+  for(let i=1;i<=seg;i++) idx.push(0,i,i+1);
+  return {pos:p,nrm:n,idx,col};
+}
 function upload(part){ return meshFrom([part]); }
-const bodyM = upload(ellipsoid([0.72,0.76,0.8]));
-const headM = upload(ellipsoid([0.86,0.88,0.9]));
-const beakM = upload(box([0.95,0.62,0.2]));
-const wingM = upload(box([0.55,0.6,0.68]));
-const tailM = upload(box([0.45,0.5,0.58]));
-const legM = upload(box([0.85,0.45,0.25]));
-const groundM = upload(box([0.33,0.55,0.28]));
-const pathM = upload(box([0.72,0.66,0.52]));
-const trunkM = upload(box([0.4,0.25,0.14]));
-const leafM = upload(ellipsoid([0.2,0.48,0.24]));
-const breadM = upload(box([0.86,0.62,0.28]));
-const catM = upload(ellipsoid([0.85,0.55,0.22]));
-const catHeadM = upload(ellipsoid([0.9,0.62,0.28]));
+
+const bodyM = upload(ellipsoid([0.62,0.67,0.74], 8));
+const chestM = upload(ellipsoid([0.86,0.88,0.9], 7));
+const headM = upload(ellipsoid([0.78,0.81,0.86], 7));
+const eyeM = upload(ellipsoid([0.08,0.09,0.1], 5));
+const beakM = upload(cone([0.93,0.62,0.18], 5));
+const wingM = upload(ellipsoid([0.48,0.54,0.64], 6));
+const wingTipM = upload(ellipsoid([0.34,0.4,0.5], 5));
+const tailM = upload(box([0.4,0.46,0.56]));
+const legM = upload(box([0.9,0.48,0.22]));
+const shadowM = upload(disc([0.12,0.18,0.12], 10));
+const groundM = upload(box([0.34,0.56,0.3]));
+const plazaM = upload(box([0.62,0.6,0.56]));
+const pathM = upload(box([0.74,0.68,0.54]));
+const trunkM = upload(box([0.42,0.27,0.15]));
+const leafM = upload(ellipsoid([0.18,0.46,0.22], 6));
+const leaf2M = upload(ellipsoid([0.28,0.55,0.24], 6));
+const breadM = upload(ellipsoid([0.9,0.68,0.32], 6));
+const catM = upload(ellipsoid([0.9,0.55,0.22], 7));
+const catHeadM = upload(ellipsoid([0.93,0.62,0.28], 6));
+const earM = upload(cone([0.78,0.4,0.18], 4));
+const benchM = upload(box([0.45,0.28,0.16]));
+const lampM = upload(box([0.18,0.18,0.2]));
+const lampGlowM = upload(ellipsoid([0.98,0.9,0.55], 5));
+const wallM = upload(box([0.72,0.7,0.66]));
+const roofM = upload(box([0.55,0.28,0.24]));
+const fountainM = upload(ellipsoid([0.55,0.62,0.66], 8));
+const waterM = upload(disc([0.35,0.62,0.78], 12));
 
 function draw(mesh, model, viewProj){
   gl.bindBuffer(gl.ARRAY_BUFFER, mesh.pos);
@@ -183,18 +228,21 @@ function modelAt(x,y,z, yaw, sx,sy,sz, extra){
   return mul(m, scale(sx,sy,sz));
 }
 
+const NET = 'https://flock-multiplayer.momentxd.workers.dev';
 const state = {
   x:0, z:4, y:0, yaw:0, vy:0, flying:false, peck:0, score:0, caught:false, won:false,
-  camYaw:0.4, camPitch:0.42, camDist:7.2,
+  camYaw:0.4, camPitch:0.42, camDist:7.4, camX:0, camZ:4,
   catX:8, catZ:-6, catYaw:0,
-  breads:[]
+  breads:[], mode:'solo'
 };
 let manual=false;
-function ended(){ return state.caught || state.won; }
+const net = {ws:null, room:'', myId:null, host:false, snap:null, phase:'solo', role:null};
+function ended(){ return state.mode==='solo' && (state.caught || state.won); }
 function setStatus(text){ document.getElementById('status').textContent = text; }
 function resetGame(){
   state.x=0; state.z=4; state.y=0; state.yaw=0; state.vy=0; state.flying=false; state.peck=0;
   state.score=0; state.caught=false; state.won=false; state.catX=8; state.catZ=-6; state.catYaw=0;
+  state.camX=0; state.camZ=4; state.mode='solo';
   state.breads = Array.from({length:10}, (_,i)=>({
     x: Math.sin(i*1.7)*7 + (i%2?2:-2),
     z: Math.cos(i*1.3)*6,
@@ -218,14 +266,14 @@ const stick=document.getElementById('stick'), knob=document.getElementById('knob
 let stickId=null, stickVec={x:0,y:0};
 function resetKnob(){
   stickVec={x:0,y:0};
-  knob.style.left='36px';
-  knob.style.top='36px';
+  knob.style.left='40px';
+  knob.style.top='40px';
 }
 function setKnob(dx,dy){
-  const max=36, dist=Math.hypot(dx,dy), len=dist||1, k=Math.min(1, dist/max);
+  const max=40, dist=Math.hypot(dx,dy), len=dist||1, k=Math.min(1, dist/max);
   stickVec={x:(dx/len)*k, y:(dy/len)*k};
-  knob.style.left=(36+stickVec.x*max)+'px';
-  knob.style.top=(36+stickVec.y*max)+'px';
+  knob.style.left=(40+stickVec.x*max)+'px';
+  knob.style.top=(40+stickVec.y*max)+'px';
 }
 function capturePointer(el, pointerId){
   try{ el.setPointerCapture(pointerId); }catch{}
@@ -241,12 +289,12 @@ stick.addEventListener('pointerdown', e=>{
   stickId=e.pointerId;
   capturePointer(stick, e.pointerId);
   const r=stick.getBoundingClientRect();
-  setKnob(e.clientX-r.left-60, e.clientY-r.top-60);
+  setKnob(e.clientX-r.left-64, e.clientY-r.top-64);
 });
 stick.addEventListener('pointermove', e=>{
   if(e.pointerId!==stickId) return;
   const r=stick.getBoundingClientRect();
-  setKnob(e.clientX-r.left-60, e.clientY-r.top-60);
+  setKnob(e.clientX-r.left-64, e.clientY-r.top-64);
 });
 stick.addEventListener('pointerup', endStick);
 stick.addEventListener('pointercancel', endStick);
@@ -272,7 +320,7 @@ function beginPinch(){
 }
 canvas.addEventListener('pointerdown', e=>{
   if(e.target!==canvas) return;
-  if(e.clientX < 160 && e.clientY > innerHeight-170) return;
+  if(e.clientX < 170 && e.clientY > innerHeight-180) return;
   lookPointers.set(e.pointerId, {x:e.clientX, y:e.clientY});
   capturePointer(canvas, e.pointerId);
   if(lookPointers.size>=2) beginPinch();
@@ -285,7 +333,7 @@ canvas.addEventListener('pointermove', e=>{
     if(lookPointers.size>=2){
       const pts=[...lookPointers.values()];
       const d=Math.hypot(pts[0].x-pts[1].x, pts[0].y-pts[1].y);
-      if(pinchDist) state.camDist=Math.max(3.5, Math.min(14, state.camDist - (d-pinchDist)*0.02));
+      if(pinchDist) state.camDist=Math.max(3.6, Math.min(13, state.camDist - (d-pinchDist)*0.018));
       pinchDist=d;
       pinching=true;
       lookId=null;
@@ -293,15 +341,15 @@ canvas.addEventListener('pointermove', e=>{
     return;
   }
   if(e.pointerId!==lookId) return;
-  state.camYaw -= (e.clientX-lastX)*0.008;
-  state.camPitch = Math.max(0.12, Math.min(1.1, state.camPitch + (e.clientY-lastY)*0.006));
+  state.camYaw -= (e.clientX-lastX)*0.007;
+  state.camPitch = Math.max(0.16, Math.min(1.05, state.camPitch + (e.clientY-lastY)*0.005));
   lastX=e.clientX; lastY=e.clientY;
 });
 function endLook(e){ releaseLook(e.pointerId); }
 canvas.addEventListener('pointerup', endLook);
 canvas.addEventListener('pointercancel', endLook);
 canvas.addEventListener('lostpointercapture', endLook);
-canvas.addEventListener('wheel', e=>{state.camDist=Math.max(3.5, Math.min(14, state.camDist + e.deltaY*0.01));}, {passive:true});
+canvas.addEventListener('wheel', e=>{state.camDist=Math.max(3.6, Math.min(13, state.camDist + e.deltaY*0.01));}, {passive:true});
 
 const flyBtn=document.getElementById('fly'), peckBtn=document.getElementById('peck');
 let flyPointer=null;
@@ -339,12 +387,7 @@ addEventListener('blur', clearControls);
 addEventListener('pagehide', clearControls);
 document.addEventListener('visibilitychange', ()=>{ if(document.hidden) clearControls(); });
 
-function stepSim(dt){
-  if(ended()){
-    state.flying=false;
-    state.peck=0;
-    return;
-  }
+function readMove(){
   let ix=stickVec.x, iz=stickVec.y;
   if(keys.a||keys.arrowleft) ix-=1;
   if(keys.d||keys.arrowright) ix+=1;
@@ -352,17 +395,29 @@ function stepSim(dt){
   if(keys.s||keys.arrowdown) iz+=1;
   const mag=Math.hypot(ix,iz);
   if(mag>1){ix/=mag; iz/=mag;}
-  if(mag>0.08){
+  if(mag<0.12) return {ix:0, iz:0, mag:0};
+  return {ix, iz, mag};
+}
+
+function stepSim(dt){
+  if(state.mode!=='solo') return;
+  if(ended()){
+    state.flying=false;
+    state.peck=0;
+    return;
+  }
+  const move=readMove();
+  if(move.mag>0){
     const cy=Math.cos(state.camYaw), sy=Math.sin(state.camYaw);
-    const mx=ix*cy + iz*sy, mz=-ix*sy + iz*cy;
-    const spd=state.flying?4.6:2.8;
+    const mx=move.ix*cy + move.iz*sy, mz=-move.ix*sy + move.iz*cy;
+    const spd=state.flying?4.8:2.9;
     state.x += mx*spd*dt; state.z += mz*spd*dt;
     state.yaw = Math.atan2(mx, mz);
   }
   state.x=Math.max(-16, Math.min(16, state.x));
   state.z=Math.max(-16, Math.min(16, state.z));
-  if(state.flying){ state.y=Math.min(2.4, state.y+2.2*dt); }
-  else { state.y=Math.max(0, state.y-3.2*dt); }
+  if(state.flying){ state.y=Math.min(2.5, state.y+2.3*dt); }
+  else { state.y=Math.max(0, state.y-3.4*dt); }
   if(state.peck>0) state.peck-=dt;
 
   const dx=state.x-state.catX, dz=state.z-state.catZ;
@@ -396,58 +451,186 @@ function stepSim(dt){
   setStatus('麵包 '+state.score+'/10　'+(state.flying?'飛行中':'地面')+'　躲開貓');
 }
 
+function mapNet(x,y){ return {x:(x/960)*28-14, z:(y/540)*28-14}; }
+function sendMove(){
+  if(!net.ws || net.ws.readyState!==1 || net.phase!=='playing') return;
+  const move=readMove();
+  const cy=Math.cos(state.camYaw), sy=Math.sin(state.camYaw);
+  let dx=0, dy=0;
+  if(move.mag>0){
+    dx = move.ix*cy + move.iz*sy;
+    dy = -move.ix*sy + move.iz*cy;
+  }
+  net.ws.send(JSON.stringify({type:'input', dx, dy}));
+}
+function applySnap(snap){
+  net.snap=snap; net.phase=snap.phase;
+  const me=snap.players.find(p=>p.id===net.myId);
+  if(me){
+    const p=mapNet(me.x, me.y);
+    state.x=p.x; state.z=p.z; state.score=me.score; net.role=me.role;
+    state.caught = me.role==='pigeon' && me.alive===false;
+    state.won = snap.phase==='ended' && snap.winner==='pigeons' && me.role==='pigeon';
+  }
+  const cat=snap.players.find(p=>p.role==='cat');
+  if(cat){ const p=mapNet(cat.x, cat.y); state.catX=p.x; state.catZ=p.z; }
+  state.breads = snap.breads.map(b=>{ const p=mapNet(b.x,b.y); return {x:p.x, z:p.z, taken:false}; });
+  if(snap.phase==='lobby') setStatus('房間 '+net.room+'　'+snap.players.filter(p=>p.connected).length+'/4　'+(net.host?'可按開始':'等房主'));
+  else if(snap.phase==='playing') setStatus((net.role==='cat'?'你是貓':'你是鴿子')+'　'+snap.time+' 秒　剩 '+snap.breads.length+' 份');
+  else if(snap.phase==='ended') setStatus(snap.winner==='pigeons'?'鴿子隊勝利':'貓勝利');
+}
+function leaveNet(){
+  if(net.ws){ try{ net.ws.send(JSON.stringify({type:'leave'})); net.ws.close(); }catch{} }
+  net.ws=null; net.snap=null; net.myId=null; net.host=false; net.phase='solo';
+  document.getElementById('start').disabled=true;
+}
+function connectRoom(room){
+  leaveNet();
+  clearControls();
+  state.mode='net';
+  net.room=room;
+  document.getElementById('room').value=room;
+  setStatus('連線房間 '+room+'…');
+  const ws=new WebSocket(NET.replace('https','wss')+'/ws?room='+encodeURIComponent(room));
+  net.ws=ws;
+  ws.onmessage=ev=>{
+    let m; try{ m=JSON.parse(ev.data); }catch{ return; }
+    if(!m || typeof m!=='object') return;
+    if(m.type==='welcome'){ net.myId=m.id; net.host=!!m.host; document.getElementById('start').disabled=!net.host; ws.send(JSON.stringify({type:'name', name:'3D'})); }
+    if(m.type==='state' && Array.isArray(m.players)) applySnap(m);
+  };
+  ws.onclose=()=>{ if(net.ws===ws){ setStatus('連線中斷。可回單機或重新加入。'); } };
+  ws.onerror=()=>setStatus('連不上多人房間。單機仍可玩。');
+}
+function roomCode(){
+  const c='ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s=''; for(let i=0;i<6;i++) s+=c[Math.floor(Math.random()*c.length)];
+  return s;
+}
+document.getElementById('solo').onclick=()=>{ leaveNet(); clearControls(); resetGame(); };
+document.getElementById('create').onclick=()=>connectRoom(roomCode());
+document.getElementById('join').onclick=()=>{
+  const room=document.getElementById('room').value.trim().toUpperCase();
+  if(room) connectRoom(room); else setStatus('請輸入房間碼');
+};
+document.getElementById('start').onclick=()=>{ if(net.ws && net.host) net.ws.send(JSON.stringify({type:'start'})); };
+setInterval(()=>{ if(state.mode==='net') sendMove(); }, 50);
+
 function resize(){
-  const dpr=Math.min(devicePixelRatio||1, 2);
+  const mobile=Math.min(innerWidth, innerHeight)<700;
+  const dpr=Math.min(devicePixelRatio||1, mobile?1.5:2);
   canvas.width=Math.floor(innerWidth*dpr); canvas.height=Math.floor(innerHeight*dpr);
   gl.viewport(0,0,canvas.width,canvas.height);
 }
 addEventListener('resize', resize); resize();
 gl.enable(gl.DEPTH_TEST);
-gl.clearColor(0.53,0.72,0.85,1);
+gl.clearColor(0.55,0.74,0.86,1);
 
-let last=performance.now(), frames=0, fpsT=last, wing=0;
+const trees=[[-9,-8],[-11,5],[8,-10],[12,2],[-6,11],[7,10],[13,-4],[-13,-2]];
+const lamps=[[-4.2,3.2],[4.2,3.2],[-4.2,-3.4],[4.2,-3.4]];
+const benches=[[-3.2,1.6,0.4],[3.2,-1.4,-0.5]];
+const buildings=[[-15,-12,2.2,1.6],[15,-11,2.4,1.8],[-14,13,2,1.5],[14.5,12,2.6,1.7]];
+
+function drawPigeon(x,y,z,yaw,flying,peck,phase,tint){
+  const flap=Math.sin(phase)*(flying?0.95:0.22);
+  const bob=flying?0:Math.abs(Math.sin(phase))*0.05;
+  const hop=y+bob;
+  const peckA=peck>0?0.75:0;
+  const nod=flying?0:Math.sin(phase*0.5)*0.08;
+  draw(shadowM, modelAt(x,0.02,z,0,0.55,1,0.38), currentVP);
+  draw(bodyM, modelAt(x, hop+0.4, z, yaw, 0.4, 0.28, 0.52), currentVP);
+  draw(chestM, modelAt(x, hop+0.34, z, yaw, 0.28, 0.2, 0.28, translate(0,0,0.18)), currentVP);
+  draw(headM, mul(modelAt(x, hop+0.66+nod, z, yaw, 1,1,1), mul(translate(0,0,0.36), mul(rotX(peckA), scale(0.2,0.18,0.2)))), currentVP);
+  draw(eyeM, mul(modelAt(x, hop+0.7, z, yaw, 1,1,1), mul(translate(-0.08,0.04,0.5), scale(0.035,0.035,0.035))), currentVP);
+  draw(eyeM, mul(modelAt(x, hop+0.7, z, yaw, 1,1,1), mul(translate(0.08,0.04,0.5), scale(0.035,0.035,0.035))), currentVP);
+  draw(beakM, mul(modelAt(x, hop+0.6, z, yaw, 1,1,1), mul(translate(0,-0.02,0.58), mul(rotX(1.2+peckA), scale(0.045,0.12,0.045)))), currentVP);
+  draw(wingM, mul(modelAt(x, hop+0.44, z, yaw, 1,1,1), mul(translate(-0.32,0.02,0), mul(rotZ(flap), scale(0.3,0.05,0.24)))), currentVP);
+  draw(wingM, mul(modelAt(x, hop+0.44, z, yaw, 1,1,1), mul(translate(0.32,0.02,0), mul(rotZ(-flap), scale(0.3,0.05,0.24)))), currentVP);
+  draw(wingTipM, mul(modelAt(x, hop+0.42, z, yaw, 1,1,1), mul(translate(-0.52,0.02+flap*0.08, -0.02), mul(rotZ(flap*1.1), scale(0.16,0.035,0.14)))), currentVP);
+  draw(wingTipM, mul(modelAt(x, hop+0.42, z, yaw, 1,1,1), mul(translate(0.52,0.02+flap*0.08, -0.02), mul(rotZ(-flap*1.1), scale(0.16,0.035,0.14)))), currentVP);
+  draw(tailM, mul(modelAt(x, hop+0.42, z, yaw, 1,1,1), mul(translate(0,0.04,-0.5), mul(rotX(-0.25), scale(0.14,0.035,0.22)))), currentVP);
+  const step=Math.sin(phase)*0.04;
+  draw(legM, mul(modelAt(x, hop+0.12, z, yaw, 1,1,1), mul(translate(-0.1,step,0.06), scale(0.03,0.12,0.03))), currentVP);
+  draw(legM, mul(modelAt(x, hop+0.12, z, yaw, 1,1,1), mul(translate(0.1,-step,0.06), scale(0.03,0.12,0.03))), currentVP);
+}
+function drawCat(x,z,yaw){
+  draw(shadowM, modelAt(x,0.02,z,0,0.62,1,0.42), currentVP);
+  draw(catM, modelAt(x, 0.34, z, yaw, 0.46, 0.28, 0.58), currentVP);
+  draw(catHeadM, mul(modelAt(x, 0.5, z, yaw, 1,1,1), mul(translate(0,0.04,0.42), scale(0.24,0.22,0.24))), currentVP);
+  draw(earM, mul(modelAt(x, 0.72, z, yaw, 1,1,1), mul(translate(-0.1,0,0.42), scale(0.07,0.1,0.05))), currentVP);
+  draw(earM, mul(modelAt(x, 0.72, z, yaw, 1,1,1), mul(translate(0.1,0,0.42), scale(0.07,0.1,0.05))), currentVP);
+  draw(tailM, mul(modelAt(x, 0.42, z, yaw, 1,1,1), mul(translate(0,0.08,-0.62), mul(rotX(-0.8), scale(0.05,0.05,0.28)))), currentVP);
+}
+
+let currentVP=null;
+let last=performance.now(), frames=0, fpsT=last, wing=0, netSend=0;
 function tick(now){
   const dt=Math.min(0.05, (now-last)/1000); last=now;
   frames++; if(now-fpsT>500){ document.getElementById('fps').textContent='FPS '+Math.round(frames*1000/(now-fpsT)); frames=0; fpsT=now; }
 
-  if(!manual) stepSim(dt);
-  const moving = !ended() && (Math.hypot(stickVec.x, stickVec.y)>0.08 || keys.w || keys.a || keys.s || keys.d || keys.arrowup || keys.arrowdown || keys.arrowleft || keys.arrowright);
+  if(!manual){
+    if(state.mode==='solo') stepSim(dt);
+    else {
+      if(state.flying) state.y=Math.min(1.2, state.y+1.6*dt); else state.y=Math.max(0, state.y-3*dt);
+      if(state.peck>0) state.peck-=dt;
+      sendMove();
+    }
+  }
+  const moving = !ended() && readMove().mag>0;
   if(state.flying) wing+=dt*16;
-  else wing+=dt*(moving?10:3);
+  else wing+=dt*(moving?11:3);
 
+  state.camX += (state.x-state.camX)*Math.min(1, dt*7);
+  state.camZ += (state.z-state.camZ)*Math.min(1, dt*7);
   const aspect=canvas.width/canvas.height;
   const eye=[
-    state.x + Math.sin(state.camYaw)*Math.cos(state.camPitch)*state.camDist,
-    state.y + 1.3 + Math.sin(state.camPitch)*state.camDist,
-    state.z + Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist
+    state.camX + Math.sin(state.camYaw)*Math.cos(state.camPitch)*state.camDist,
+    state.y + 1.35 + Math.sin(state.camPitch)*state.camDist,
+    state.camZ + Math.cos(state.camYaw)*Math.cos(state.camPitch)*state.camDist
   ];
-  const view=lookAt(eye, [state.x, state.y+0.6, state.z], [0,1,0]);
-  const vp=mul(perspective(Math.PI/3, aspect, 0.1, 80), view);
+  const view=lookAt(eye, [state.camX, state.y+0.55, state.camZ], [0,1,0]);
+  currentVP=mul(perspective(Math.PI/3, aspect, 0.1, 80), view);
   gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
 
-  draw(groundM, modelAt(0,-0.15,0,0,18,0.15,18), vp);
-  draw(pathM, modelAt(0,-0.02,0,0,2.2,0.03,16), vp);
-  const trees=[[-8,-7],[ -10,4],[7,-9],[11,3],[-5,10],[6,9]];
+  draw(groundM, modelAt(0,-0.16,0,0,18,0.16,18), currentVP);
+  draw(plazaM, modelAt(0,-0.04,0,0,6.2,0.05,6.2), currentVP);
+  draw(pathM, modelAt(0,-0.01,0,0,2.1,0.03,16), currentVP);
+  draw(pathM, modelAt(0,-0.01,0,Math.PI/2,2.1,0.03,16), currentVP);
+  draw(fountainM, modelAt(0,0.28,0,0,0.7,0.28,0.7), currentVP);
+  draw(waterM, modelAt(0,0.5,0,0,0.48,1,0.48), currentVP);
   for(const t of trees){
-    draw(trunkM, modelAt(t[0],0.7,t[1],0,0.18,0.7,0.18), vp);
-    draw(leafM, modelAt(t[0],1.8,t[1],0,1.1,0.9,1.1), vp);
+    draw(trunkM, modelAt(t[0],0.75,t[1],0,0.18,0.75,0.18), currentVP);
+    draw(leafM, modelAt(t[0],1.85,t[1],0,1.15,0.9,1.15), currentVP);
+    draw(leaf2M, modelAt(t[0]+0.25,2.25,t[1]-0.1,0.4,0.7,0.55,0.7), currentVP);
   }
-  for(const b of state.breads) if(!b.taken) draw(breadM, modelAt(b.x,0.12,b.z,0,0.16,0.08,0.22), vp);
+  for(const l of lamps){
+    draw(lampM, modelAt(l[0],0.9,l[1],0,0.06,0.9,0.06), currentVP);
+    draw(lampGlowM, modelAt(l[0],1.85,l[1],0,0.16,0.16,0.16), currentVP);
+  }
+  for(const b of benches){
+    draw(benchM, modelAt(b[0],0.28,b[1],b[2],0.7,0.08,0.22), currentVP);
+    draw(benchM, modelAt(b[0],0.48,b[1],b[2],0.7,0.16,0.05), currentVP);
+  }
+  for(const b of buildings){
+    draw(wallM, modelAt(b[0], b[3], b[1], 0, b[2], b[3], 1.3), currentVP);
+    draw(roofM, modelAt(b[0], b[3]*2+0.15, b[1], 0, b[2]+0.15, 0.16, 1.45), currentVP);
+  }
+  for(const b of state.breads) if(!b.taken) draw(breadM, modelAt(b.x,0.14,b.z,0.4,0.16,0.1,0.2), currentVP);
 
-  const flap=Math.sin(wing)*(state.flying?0.9:0.25);
-  const peckA=state.peck>0?0.7:0;
-  const hop=state.y + (state.flying?0:Math.abs(Math.sin(wing))*0.04);
-  draw(bodyM, modelAt(state.x, hop+0.38, state.z, state.yaw, 0.38, 0.28, 0.5), vp);
-  draw(headM, mul(modelAt(state.x, hop+0.62, state.z, state.yaw, 1,1,1), mul(translate(0,0,0.38), mul(rotX(peckA), scale(0.2,0.18,0.2)))), vp);
-  draw(beakM, mul(modelAt(state.x, hop+0.58, state.z, state.yaw, 1,1,1), mul(translate(0,-0.02,0.58), mul(rotX(peckA), scale(0.05,0.04,0.12)))), vp);
-  draw(wingM, mul(modelAt(state.x, hop+0.42, state.z, state.yaw, 1,1,1), mul(translate(-0.34,0,0), mul(rotZ(flap), scale(0.28,0.04,0.22)))), vp);
-  draw(wingM, mul(modelAt(state.x, hop+0.42, state.z, state.yaw, 1,1,1), mul(translate(0.34,0,0), mul(rotZ(-flap), scale(0.28,0.04,0.22)))), vp);
-  draw(tailM, mul(modelAt(state.x, hop+0.4, state.z, state.yaw, 1,1,1), mul(translate(0,0.02,-0.48), scale(0.12,0.04,0.2))), vp);
-  draw(legM, mul(modelAt(state.x, hop+0.12, state.z, state.yaw, 1,1,1), mul(translate(-0.1,0,0.05), scale(0.03,0.12,0.03))), vp);
-  draw(legM, mul(modelAt(state.x, hop+0.12, state.z, state.yaw, 1,1,1), mul(translate(0.1,0,0.05), scale(0.03,0.12,0.03))), vp);
-
-  draw(catM, modelAt(state.catX, 0.32, state.catZ, state.catYaw, 0.42, 0.28, 0.55), vp);
-  draw(catHeadM, mul(modelAt(state.catX, 0.48, state.catZ, state.catYaw, 1,1,1), mul(translate(0,0.05,0.42), scale(0.24,0.22,0.24))), vp);
+  if(state.mode==='net' && net.snap){
+    for(const p of net.snap.players){
+      if(p.id===net.myId || p.role!=='pigeon') continue;
+      const m=mapNet(p.x,p.y);
+      drawPigeon(m.x, 0, m.z, 0, false, 0, wing, p.color);
+    }
+    const me=net.snap.players.find(p=>p.id===net.myId);
+    if(!me || me.role!=='cat') drawPigeon(state.x, state.y, state.z, state.yaw, state.flying, state.peck, wing);
+    if(me && me.role==='cat') drawCat(state.x, state.z, state.yaw);
+    else if(net.snap.players.some(p=>p.role==='cat')) drawCat(state.catX, state.catZ, state.catYaw);
+  }else{
+    drawPigeon(state.x, state.y, state.z, state.yaw, state.flying, state.peck, wing);
+    drawCat(state.catX, state.catZ, state.catYaw);
+  }
 
   requestAnimationFrame(tick);
 }
@@ -455,14 +638,15 @@ canvas.addEventListener('click', ()=>{ if(ended()){ clearControls(); resetGame()
 requestAnimationFrame(tick);
 
 window.__flock3d = {
-  version: '3d-solo-prototype',
+  version: '3d-solo-plus-net',
   webgl: true,
   getState: ()=>({
     x:state.x, z:state.z, y:state.y, score:state.score, flying:state.flying,
-    caught:state.caught, won:state.won, peck:state.peck,
+    caught:state.caught, won:state.won, peck:state.peck, mode:state.mode,
     breads:state.breads.filter(b=>!b.taken).length,
     camDist:state.camDist, camYaw:state.camYaw, camPitch:state.camPitch,
-    catX:state.catX, catZ:state.catZ,
+    catX:state.catX, catZ:state.catZ, room:net.room, phase:net.phase, role:net.role,
+    players: net.snap ? net.snap.players.length : 0,
     input:{stick:stickId!==null, look:lookId!==null, fly:flyPointer!==null, pinching, stickX:stickVec.x, stickY:stickVec.y}
   }),
   debug: {
@@ -472,7 +656,8 @@ window.__flock3d = {
     step(dt){ stepSim(dt); },
     peck(){ if(!ended()) state.peck=0.35; },
     clearControls,
-    reset(){ clearControls(); resetGame(); }
+    reset(){ leaveNet(); clearControls(); resetGame(); },
+    connect: connectRoom
   }
 };
 </script>

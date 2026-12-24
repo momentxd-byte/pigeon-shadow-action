@@ -2,14 +2,14 @@ Flock 3D regression
 viewport: Chrome headless 390x844 and 1280x800
 note: author simulation, not a real phone and not an independent review
 PASS mobile-390-layout — {"overflow":false,"flyH":48,"peckH":48,"width":390,"height":844,"webgl":true}
-PASS joystick-moves — {"x":0.5157941566416157,"z":3.7819257283071557,"stick":true}
+PASS joystick-moves — {"x":0.4582075750156043,"z":3.743302087662717,"stick":true}
 PASS joystick-pointercancel-clears — {"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0}
 PASS fly-capture-and-lost-capture — {"flying":true,"cleared":false}
-PASS look-then-blur-clears — {"yaw":0,"look":false}
-PASS pinch-zooms-without-rotate — {"yaw0":0,"yaw1":0,"dist0":7.2,"dist1":6.2,"pinching":true}
-PASS dist-zero-catches — {"x":0,"z":0,"y":0,"score":0,"flying":false,"caught":true,"won":false,"peck":0,"breads":10,"camDist":6.2,"camYaw":0,"camPitch":0.42,"catX":0,"catZ":0,"input":{"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0}}
+PASS look-then-blur-clears — {"yaw":0.04999999999999999,"look":false}
+PASS pinch-zooms-without-rotate — {"yaw0":0.04999999999999999,"yaw1":0.04999999999999999,"dist0":7.4,"dist1":6.500000000000001,"pinching":true}
+PASS dist-zero-catches — {"x":0,"z":0,"y":0,"score":0,"flying":false,"caught":true,"won":false,"peck":0,"mode":"solo","breads":10,"camDist":6.500000000000001,"camYaw":0.04999999999999999,"camPitch":0.42,"catX":0,"catZ":0,"room":"","phase":"solo","role":null,"players":0,"input":{"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0}}
 PASS caught-stops-scoring — {"score":3,"breads":10,"caught":true,"won":false}
-PASS win-exclusive-and-stops-scoring — {"won":{"x":2,"z":2,"y":0,"score":10,"flying":false,"caught":false,"won":true,"peck":0,"breads":0,"camDist":6.2,"camYaw":0,"camPitch":0.42,"catX":11.98472649352637,"catZ":11.98472649352637,"input":{"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0}},"afterWin":{"score":10,"caught":false,"won":true,"breads":1}}
+PASS win-exclusive-and-stops-scoring — {"won":{"x":2,"z":2,"y":0,"score":10,"flying":false,"caught":false,"won":true,"peck":0,"mode":"solo","breads":0,"camDist":6.500000000000001,"camYaw":0.04999999999999999,"camPitch":0.42,"catX":11.98472649352637,"catZ":11.98472649352637,"room":"","phase":"solo","role":null,"players":0,"input":{"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0}},"afterWin":{"score":10,"caught":false,"won":true,"breads":1}}
 PASS catch-and-win-cannot-both-hold — {"caught":true,"won":false,"score":9}
-PASS desktop-keyboard-move — {"x":0.6447426958020195,"z":3.7274071603839447}
+PASS desktop-keyboard-move — {"x":0.6677692206520917,"z":3.7176717018262284}
 summary: 11/11 passed
