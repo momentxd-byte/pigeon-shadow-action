@@ -1,0 +1,11 @@
+Flock 3D multiplayer regression
+mock WebSocket in headless Chrome, not a live room and not an independent review
+PASS room-a-welcome — {"id":"A","host":true,"room":"ROOMAA"}
+PASS stale-room-callbacks-ignored — {"id":"B","room":"ROOMBB","host":false,"startDisabled":true,"phase":"solo","mode":"net"}
+PASS host-handover-enables-start — {"host":true,"startDisabled":false}
+PASS handover-host-can-start — [{"type":"name","name":"3D"},{"type":"start"}]
+PASS team-win-keeps-individual-caught — {"state":{"x":-11.083333333333332,"z":-8.814814814814815,"y":0,"score":2,"flying":false,"caught":true,"won":true,"peck":0,"mode":"net","breads":0,"camDist":7.4,"camYaw":0.4,"camPitch":0.42,"catX":7.997301317394408,"catZ":-5.99662664674301,"room":"ROOMBB","phase":"ended","role":"pigeon","host":true,"myId":"B","gen":4,"individualCaught":true,"teamWon":true,"startDisabled":false,"players":1,"input":{"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0}},"status":"鴿子隊勝利　你被抓到了　可按重玩","label":"重玩"}
+PASS handover-host-can-restart — [{"type":"start"},{"type":"restart"}]
+PASS hidden-sends-zero-and-clears-controls — {"hiddenSend":{"type":"input","dx":0,"dy":0},"input":{"stick":false,"look":false,"fly":false,"pinching":false,"stickX":0,"stickY":0},"flying":false}
+PASS stale-callback-ignored-in-solo — {"mode":"solo","room":"","id":null,"host":false}
+summary: 8/8 passed

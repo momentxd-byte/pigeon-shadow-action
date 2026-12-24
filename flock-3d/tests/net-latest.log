@@ -1,0 +1,16 @@
+Flock 3D multiplayer author test
+server: https://flock-multiplayer.momentxd.workers.dev health 2.6.2
+worker.js unchanged
+clients: headless Chrome pages, isolated random rooms, then leave
+
+PASS two clients join the same room, players=2
+PASS host start assigns 1 cat and 1 pigeon
+PASS both clients move after keyboard input
+  room NM540F movedA=1.03 movedB=6.05
+PASS four clients join, players=4
+PASS host start assigns 1 cat and 3 pigeons
+  room PQRJWC roles cat,pigeon,pigeon,pigeon
+
+NOT RUN real Android / iPhone
+NOT RUN public HTTPS preview
+note: author simulation, not an independent review
